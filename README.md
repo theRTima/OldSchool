@@ -4,7 +4,7 @@ Android music player. `main` is the rewrite for modern Android (minSdk 26), buil
 requirements: best possible sound quality and external DAC support. The old player for the
 Android 2.3.6 phone lives on the `legacy_android` branch.
 
-## Status — 0.3.0-dev
+## Status — 0.4.0-dev
 
 - Albums from the device library (MediaStore) as a list or a grid with covers, 2–4 per row; the
   list/grid toggle is a button in the top bar. Album page with cover, artist, album title and
@@ -19,19 +19,29 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
   a new output and lets the service continue.
 - Playback service: foreground notification with controls, media session, audio focus, headset
   buttons, wake lock, repeat off/all/one, shuffle.
-- Now playing screen: cover, title, artist, seek bar, prev / play / next.
+- Now playing screen: cover, title, artist, seek bar, prev / play / next / stop, and a
+  "Bit-perfect" chip when the direct path is active. Controls are icon buttons throughout.
 - Volume buttons: hold to skip; double press with the screen off (option).
-- Settings: album view, covers per row, lock screen player, shuffle, repeat, volume buttons
-  track skip, keep audio output alive.
+- Settings: card sections with icons — Appearance (theme: Dark / Black / Light, six accent
+  colours), Library (album view, covers per row, track sort), Playback (shuffle, repeat, volume
+  buttons, keep alive), Lock screen.
+- Theming: three window themes and six accents, applied live; the widgets follow the theme and
+  accent colour.
 - Session restore: the last track and position come back paused on the next app start.
 - Home screen widgets sized to the modern cell grid: 1×1 play/pause, 4×1 now playing, 4×2
-  player with cover and progress, 2×2 spinning record (the cover rotates while playing).
+  player with cover and progress, and a 2×2 circular turntable widget: a round disc with the
+  track title on top, the cover as a spinning record with a spindle dot, a play/pause squircle
+  at the bottom-left and a next button at the top-right. The disc follows the theme colour.
 - Fades on stream start and stop; optional keep-alive silent stream.
 - Adaptive launcher icon (background, foreground, monochrome for themed icons) with the old artwork.
 - Dark theme keyed to the icon: slate surfaces, orange accent.
 
 Engine: `MediaExtractor` + `MediaCodec` decode loop, output through `AudioTrack` opened at the
-source sample rate in low-latency mode.
+source sample rate in low-latency mode. On API 28+ the decoder is asked for float PCM output and
+the `AudioTrack` is created with whatever encoding the decoder delivered (16-bit, float, 24-bit
+packed, 32-bit). On Android 14+ (API 34) the player looks through the output devices for a
+bit-perfect mixer attribute matching the stream (rate, channel mask, encoding) and sets it with
+`AudioManager.setPreferredMixerAttributes`, so the output runs without the mixer resampling.
 
 ## Build
 
@@ -52,7 +62,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   - `Player.kt` — playback thread, gapless chaining, AudioTrack at the source rate, fades
   - `KeepAlive.kt` — optional silent stream that keeps the output open
 - `app/src/main/java/com/oldschool/player/`
-  - `MainActivity.kt` — Compose app shell, navigation, mini player, theme
+  - `MainActivity.kt` — Compose app shell, navigation, mini player
+  - `Theme.kt` — window themes and accent colours
   - `Screens.kt` — albums, album, tracks, search, settings, now playing, playlists
   - `PlayerService.kt` — foreground service, MediaSession, notification, queue
   - `PlayerState.kt` — playback state for the UI
@@ -63,7 +74,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## Next
 
-- Higher-precision path (float / 24-bit) and the bit-perfect route on Android 14+.
-- USB DAC output: native rate, then a direct USB Audio Class driver.
-- DSP chain: preamp, parametric EQ, ReplayGain, and crossfeed.
+- USB DAC output: pick the output device, native rate, then a direct USB Audio Class driver.
+- DSP chain: preamp, parametric EQ, ReplayGain, and crossfeed (on the float path).
 - Resampling bridge so tracks with a different rate still join the gapless stream.
+- Bit-perfect indicator feedback for devices that reject the mixer attributes.

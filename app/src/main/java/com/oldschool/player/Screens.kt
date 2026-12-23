@@ -537,7 +537,7 @@ fun SettingsScreen() {
         }
 
         Section("Appearance") {
-            ChoiceRow(R.drawable.ic_palette, "Theme", Theme.modeNames, Theme.mode) { i ->
+            ChoiceRow(R.drawable.ic_brightness, "Theme", Theme.modeNames, Theme.mode) { i ->
                 Theme.mode = i
                 Settings.setTheme(context, i)
             }
