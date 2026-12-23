@@ -9,8 +9,8 @@
 
     <ImageView
         android:id="@+id/widget_art"
-        android:layout_width="72dp"
-        android:layout_height="72dp"
+        android:layout_width="128dp"
+        android:layout_height="128dp"
         android:scaleType="centerCrop"
         android:background="#1a1a1a"
         android:src="@drawable/ic_launcher" />
