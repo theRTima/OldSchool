@@ -21,7 +21,7 @@ public class TracksActivity extends PlayerActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_album);
+        setContentView(R.layout.activity_tracks);
         header = (TextView) findViewById(R.id.album_name);
         ListView list = (ListView) findViewById(R.id.list);
         adapter = new TrackAdapter(LayoutInflater.from(this));

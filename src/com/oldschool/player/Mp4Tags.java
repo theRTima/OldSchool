@@ -7,6 +7,7 @@ public class Mp4Tags {
     public String title;
     public String artist;
     public String album;
+    public String year;
 
     public static Mp4Tags read(String path) {
         Mp4Tags t = new Mp4Tags();
@@ -150,6 +151,7 @@ public class Mp4Tags {
                 if (name.equals("\u00a9nam")) t.title = str(b, valueLen);
                 else if (name.equals("\u00a9ART")) t.artist = str(b, valueLen);
                 else if (name.equals("\u00a9alb")) t.album = str(b, valueLen);
+                else if (name.equals("\u00a9day")) t.year = str(b, valueLen);
             }
             off += size;
         }

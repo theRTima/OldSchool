@@ -219,6 +219,7 @@ public class MusicLibrary {
             if (a == null) {
                 a = new Album(dir, albumName(dir));
                 a.coverPath = findCover(dir);
+                fillAlbumInfo(a, dir);
                 byDir.put(dir, a);
                 out.add(a);
             }
@@ -230,6 +231,7 @@ public class MusicLibrary {
                     return a.path.compareToIgnoreCase(b.path);
                 }
             });
+            fillAlbumFromTags(out.get(i));
         }
         Collections.sort(out, new Comparator<Album>() {
             public int compare(Album a, Album b) {
@@ -237,6 +239,54 @@ public class MusicLibrary {
             }
         });
         return out;
+    }
+
+    static void fillAlbumInfo(Album a, String dir) {
+        String folder = albumName(dir);
+        a.title = folder;
+        a.artist = "";
+        a.year = "";
+        int open = folder.lastIndexOf(" [");
+        if (open <= 0) return;
+        int close = folder.indexOf(']', open);
+        if (close != open + 6) return;
+        String y = folder.substring(open + 2, close);
+        if (year4(y) == null) return;
+        int dash = folder.indexOf(" - ", close);
+        if (dash < 0) return;
+        String t = folder.substring(dash + 3).trim();
+        if (t.length() == 0) return;
+        a.artist = folder.substring(0, open).trim();
+        a.title = t;
+        a.year = y;
+    }
+
+    private static void fillAlbumFromTags(Album a) {
+        if (a.tracks.isEmpty()) return;
+        if (a.artist == null || a.artist.length() == 0) {
+            for (int i = 0; i < a.tracks.size(); i++) {
+                Track t = a.tracks.get(i);
+                if (t.artist != null && t.artist.length() > 0 && !"<unknown>".equals(t.artist)) {
+                    a.artist = t.artist;
+                    break;
+                }
+            }
+        }
+        if (a.year == null || a.year.length() == 0) {
+            Mp4Tags mt = Mp4Tags.read(a.tracks.get(0).path);
+            String y = year4(mt.year);
+            if (y != null) a.year = y;
+        }
+    }
+
+    private static String year4(String s) {
+        if (s == null) return null;
+        s = s.trim();
+        if (s.length() < 4) return null;
+        for (int i = 0; i < 4; i++) {
+            if (!Character.isDigit(s.charAt(i))) return null;
+        }
+        return s.substring(0, 4);
     }
 
     private static String albumName(String dir) {

@@ -12,7 +12,7 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 - album list from `/sdcard/Music`: one entry per folder with cover, name and track count;
   the MediaStore index plus a directory walk for files the index missed
 - album list as a list or as a grid with big covers, 2, 3 or 4 per row (Settings)
-- album screen: the tracks of one album; tap a track to play the album from it
+- album screen: cover, artist, album name and year at the top, then the tracks of the album; tap a track to play the album from it
 - all tracks: every track in the library, tap the header to sort by title, artist, album or length
 - search: MENU, then Search; type to filter tracks by title, artist or album
 - queue: long-press a track for "Play next" or "Add to queue"; queued tracks play before the rest

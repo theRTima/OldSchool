@@ -10,6 +10,7 @@ public class TestMain {
 
     public static void main(String[] args) throws Exception {
         trackTests();
+        albumInfoTests();
         mp4Tests();
         sortTests();
         System.out.println("passed " + passed + ", failed " + failed);
@@ -39,6 +40,26 @@ public class TestMain {
         check("time 65s", "1:05".equals(Track.time(65000)));
         check("time 59s", "0:59".equals(Track.time(59000)));
         check("time 10min", "10:00".equals(Track.time(600000)));
+    }
+
+    private static void albumInfoTests() {
+        Album a = new Album("/m/x/Artist [2020] - Album Name", "");
+        MusicLibrary.fillAlbumInfo(a, "/m/x/Artist [2020] - Album Name");
+        check("folder artist", "Artist".equals(a.artist));
+        check("folder year", "2020".equals(a.year));
+        check("folder title", "Album Name".equals(a.title));
+
+        Album b = new Album("/m/x/Tyler, The Creator [2021] - CALL ME IF YOU GET LOST (The Estate Sale)", "");
+        MusicLibrary.fillAlbumInfo(b, "/m/x/Tyler, The Creator [2021] - CALL ME IF YOU GET LOST (The Estate Sale)");
+        check("folder artist comma", "Tyler, The Creator".equals(b.artist));
+        check("folder year 2", "2021".equals(b.year));
+        check("folder title parens", "CALL ME IF YOU GET LOST (The Estate Sale)".equals(b.title));
+
+        Album c = new Album("/m/x/OLD_STAFTAT", "");
+        MusicLibrary.fillAlbumInfo(c, "/m/x/OLD_STAFTAT");
+        check("plain folder title", "OLD_STAFTAT".equals(c.title));
+        check("plain folder artist empty", "".equals(c.artist));
+        check("plain folder year empty", "".equals(c.year));
     }
 
     private static void mp4Tests() throws Exception {

@@ -1,10 +1,13 @@
 package com.oldschool.player;
 
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
+import android.os.Handler;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AdapterView;
+import android.widget.ImageView;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -13,6 +16,7 @@ import java.util.ArrayList;
 public class AlbumActivity extends PlayerActivity {
     public static final String EXTRA_ALBUM = "album";
 
+    private final Handler handler = new Handler();
     private Album album;
     private TrackAdapter adapter;
 
@@ -34,7 +38,25 @@ public class AlbumActivity extends PlayerActivity {
             return;
         }
         setContentView(R.layout.activity_album);
-        ((TextView) findViewById(R.id.album_name)).setText(album.name);
+        TextView title = (TextView) findViewById(R.id.album_title);
+        TextView artist = (TextView) findViewById(R.id.album_artist);
+        TextView year = (TextView) findViewById(R.id.album_year);
+        final ImageView cover = (ImageView) findViewById(R.id.album_cover);
+        title.setText(album.title != null && album.title.length() > 0 ? album.title : album.name);
+        artist.setText(album.artist != null ? album.artist : "");
+        year.setText(album.year != null ? album.year : "");
+        Bitmap b = Covers.peek(album);
+        if (b != null) {
+            cover.setImageBitmap(b);
+        } else {
+            cover.setImageResource(R.drawable.ic_launcher);
+            Covers.fetch(album, handler, new Runnable() {
+                public void run() {
+                    Bitmap loaded = Covers.peek(album);
+                    if (loaded != null) cover.setImageBitmap(loaded);
+                }
+            });
+        }
         ListView list = (ListView) findViewById(R.id.list);
         adapter = new TrackAdapter(LayoutInflater.from(this));
         list.setAdapter(adapter);
