@@ -91,7 +91,7 @@ public class SettingsActivity extends PlayerActivity {
     }
 
     private void rescan() {
-        status.setText("Scanning...");
+        status.setText(R.string.scanning);
         MusicLibrary.reset(this);
         Bg.run(new Runnable() {
             public void run() {
@@ -100,7 +100,9 @@ public class SettingsActivity extends PlayerActivity {
                 final int count = tracks != null ? tracks.size() : 0;
                 handler.post(new Runnable() {
                     public void run() {
-                        status.setText(count + " tracks, " + albums + " albums");
+                        String t = getResources().getQuantityString(R.plurals.track_count, count, count);
+                        String a = getResources().getQuantityString(R.plurals.album_count, albums, albums);
+                        status.setText(t + ", " + a);
                     }
                 });
             }

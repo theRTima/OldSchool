@@ -33,7 +33,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center"
-        android:text="No music in /sdcard/Music"
+        android:text="@string/no_music"
         android:textColor="#888888"
         android:textSize="14sp"
         android:visibility="gone" />

@@ -54,7 +54,7 @@ public class Widgets {
         boolean playing = s != null && s.isPlaying();
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_now_playing);
         rv.setTextViewText(R.id.widget_title, t != null ? t.name() : "OldSchool");
-        rv.setTextViewText(R.id.widget_artist, t != null ? t.artistName() : "Tap play to start");
+        rv.setTextViewText(R.id.widget_artist, t != null ? t.artistName() : ctx.getString(R.string.widget_idle));
         rv.setImageViewResource(R.id.widget_play, playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
         rv.setOnClickPendingIntent(R.id.widget_prev, service(ctx, PlayerService.ACTION_PREV, 11));
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 12));
@@ -72,7 +72,7 @@ public class Widgets {
         boolean playing = s != null && s.isPlaying();
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget_player);
         rv.setTextViewText(R.id.widget_title, t != null ? t.name() : "OldSchool");
-        rv.setTextViewText(R.id.widget_artist, t != null ? t.artistName() : "Tap play to start");
+        rv.setTextViewText(R.id.widget_artist, t != null ? t.artistName() : ctx.getString(R.string.widget_idle));
         rv.setImageViewResource(R.id.widget_play, playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
         rv.setOnClickPendingIntent(R.id.widget_prev, service(ctx, PlayerService.ACTION_PREV, 16));
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 17));

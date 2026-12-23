@@ -8,6 +8,7 @@
 
     <ImageView
         android:id="@+id/art"
+        android:contentDescription="@string/cd_cover"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -71,6 +72,7 @@
 
         <ImageButton
             android:id="@+id/prev"
+        android:contentDescription="@string/cd_prev"
             android:layout_width="64dp"
             android:layout_height="52dp"
             android:background="#00000000"
@@ -78,6 +80,7 @@
 
         <ImageButton
             android:id="@+id/play"
+        android:contentDescription="@string/cd_play"
             android:layout_width="64dp"
             android:layout_height="52dp"
             android:background="#00000000"
@@ -85,6 +88,7 @@
 
         <ImageButton
             android:id="@+id/next"
+        android:contentDescription="@string/cd_next"
             android:layout_width="64dp"
             android:layout_height="52dp"
             android:background="#00000000"
@@ -97,7 +101,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:gravity="center"
-        android:text="Back: lock screen"
+        android:text="@string/hint_lock_screen"
         android:textColor="#666666"
         android:textSize="10sp"
         android:visibility="gone" />

@@ -14,7 +14,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 
 public class TracksActivity extends PlayerActivity {
-    private static final String[] SORT_NAMES = {"Title", "Artist", "Album", "Length"};
+    private static final int[] SORT_NAMES = {R.string.sort_title, R.string.sort_artist, R.string.sort_album, R.string.sort_length};
 
     private final ArrayList<Track> tracks = new ArrayList<Track>();
     private final Handler handler = new Handler();
@@ -59,7 +59,7 @@ public class TracksActivity extends PlayerActivity {
 
     private void reload() {
         int mode = Settings.trackSort(this);
-        header.setText("Sort: " + SORT_NAMES[mode] + "  (tap to change)");
+        header.setText(getString(R.string.sort_header, getString(SORT_NAMES[mode])));
         ArrayList<Track> lib = MusicLibrary.cached();
         if (lib == null) {
             Bg.run(new Runnable() {

@@ -43,6 +43,7 @@
 
     <ImageButton
         android:id="@+id/notif_prev"
+        android:contentDescription="@string/cd_prev"
         android:layout_width="30dp"
         android:layout_height="30dp"
         android:background="#00000000"
@@ -50,6 +51,7 @@
 
     <ImageButton
         android:id="@+id/notif_play"
+        android:contentDescription="@string/cd_play"
         android:layout_width="30dp"
         android:layout_height="30dp"
         android:background="#00000000"
@@ -57,6 +59,7 @@
 
     <ImageButton
         android:id="@+id/notif_next"
+        android:contentDescription="@string/cd_next"
         android:layout_width="30dp"
         android:layout_height="30dp"
         android:background="#00000000"

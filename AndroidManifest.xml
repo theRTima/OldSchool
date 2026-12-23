@@ -8,8 +8,8 @@
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
-    <application android:label="OldSchool" android:icon="@drawable/ic_launcher">
-        <activity android:name=".MainActivity" android:label="OldSchool"
+    <application android:label="@string/app_name" android:icon="@drawable/ic_launcher">
+        <activity android:name=".MainActivity" android:label="@string/app_name"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar">
             <intent-filter>
@@ -26,7 +26,7 @@
             </intent-filter>
         </receiver>
 
-        <receiver android:name=".WidgetToggleProvider" android:label="OldSchool: play / pause">
+        <receiver android:name=".WidgetToggleProvider" android:label="@string/widget_toggle_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -34,7 +34,7 @@
                 android:resource="@xml/widget_toggle" />
         </receiver>
 
-        <receiver android:name=".WidgetNowPlayingProvider" android:label="OldSchool: now playing">
+        <receiver android:name=".WidgetNowPlayingProvider" android:label="@string/widget_now_playing_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -42,7 +42,7 @@
                 android:resource="@xml/widget_now_playing" />
         </receiver>
 
-        <receiver android:name=".WidgetPlayerProvider" android:label="OldSchool: player with cover">
+        <receiver android:name=".WidgetPlayerProvider" android:label="@string/widget_player_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -51,24 +51,24 @@
         </receiver>
 
         <activity android:name=".AlbumActivity"
-            android:label="Album"
+            android:label="@string/label_album"
             android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar" />
 
         <activity android:name=".SettingsActivity"
-            android:label="Settings"
+            android:label="@string/settings"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar" />
 
         <activity android:name=".TracksActivity"
-            android:label="Tracks"
+            android:label="@string/label_tracks"
             android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar" />
 
         <activity android:name=".NowPlayingActivity"
-            android:label="Now Playing"
+            android:label="@string/label_now_playing"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar" />
     </application>

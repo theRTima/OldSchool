@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OldSchool</string>
+    <string name="no_music">Нет музыки в /sdcard/Music</string>
+    <string name="settings">Настройки</string>
+    <string name="album_view">Вид альбомов</string>
+    <string name="view_list">Список</string>
+    <string name="view_grid">Сетка</string>
+    <string name="covers_per_row">Обложек в ряд</string>
+    <string name="lock_screen">Экран блокировки</string>
+    <string name="lock_screen_player">Показывать плеер и кнопки на экране блокировки</string>
+    <string name="playback">Воспроизведение</string>
+    <string name="shuffle_album">Перемешивать альбом</string>
+    <string name="volume_skip">Кнопки громкости меняют трек</string>
+    <string name="keep_alive">Не отключать звуковой выход (без щелчка между треками)</string>
+    <string name="repeat_off">Повтор: выкл</string>
+    <string name="repeat_all">Повтор: все</string>
+    <string name="repeat_one">Повтор: один</string>
+    <string name="library">Библиотека</string>
+    <string name="rescan">Пересканировать библиотеку</string>
+    <string name="scanning">Сканирование…</string>
+    <string name="menu_list_view">Список</string>
+    <string name="menu_grid_view">Сетка</string>
+    <string name="menu_all_tracks">Все треки</string>
+    <string name="menu_now_playing">Сейчас играет</string>
+    <string name="hint_lock_screen">Back: экран блокировки</string>
+    <string name="sort_header">Сортировка: %1$s  (нажмите, чтобы сменить)</string>
+    <string name="sort_title">Название</string>
+    <string name="sort_artist">Исполнитель</string>
+    <string name="sort_album">Альбом</string>
+    <string name="sort_length">Длительность</string>
+    <string name="unknown_artist">Неизвестный исполнитель</string>
+    <string name="widget_idle">Нажмите play</string>
+    <string name="cd_prev">Назад</string>
+    <string name="cd_play">Играть или пауза</string>
+    <string name="cd_next">Вперёд</string>
+    <string name="cd_cover">Обложка альбома</string>
+    <string name="label_album">Альбом</string>
+    <string name="label_tracks">Треки</string>
+    <string name="label_now_playing">Сейчас играет</string>
+    <string name="widget_toggle_label">OldSchool: играть / пауза</string>
+    <string name="widget_now_playing_label">OldSchool: сейчас играет</string>
+    <string name="widget_player_label">OldSchool: плеер с обложкой</string>
+    <plurals name="track_count">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
+    <plurals name="album_count">
+        <item quantity="one">%d альбом</item>
+        <item quantity="few">%d альбома</item>
+        <item quantity="many">%d альбомов</item>
+        <item quantity="other">%d альбома</item>
+    </plurals>
+</resources>

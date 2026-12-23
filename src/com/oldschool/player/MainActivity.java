@@ -70,10 +70,10 @@ public class MainActivity extends PlayerActivity {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, MENU_VIEW, 0, Settings.view(this) == Settings.VIEW_GRID ? "List view" : "Grid view");
-        menu.add(0, MENU_TRACKS, 1, "All tracks");
-        menu.add(0, MENU_NOW_PLAYING, 2, "Now playing");
-        menu.add(0, MENU_SETTINGS, 3, "Settings");
+        menu.add(0, MENU_VIEW, 0, getString(Settings.view(this) == Settings.VIEW_GRID ? R.string.menu_list_view : R.string.menu_grid_view));
+        menu.add(0, MENU_TRACKS, 1, getString(R.string.menu_all_tracks));
+        menu.add(0, MENU_NOW_PLAYING, 2, getString(R.string.menu_now_playing));
+        menu.add(0, MENU_SETTINGS, 3, getString(R.string.settings));
         return true;
     }
 
@@ -183,7 +183,7 @@ public class MainActivity extends PlayerActivity {
             }
             final Album a = albums.get(position);
             h.name.setText(a.name);
-            h.count.setText(a.tracks.size() + (a.tracks.size() == 1 ? " track" : " tracks"));
+            h.count.setText(getResources().getQuantityString(R.plurals.track_count, a.tracks.size(), a.tracks.size()));
             bindCover(a, h.cover);
             return convertView;
         }

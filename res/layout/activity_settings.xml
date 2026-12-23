@@ -13,7 +13,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Settings"
+            android:text="@string/settings"
             android:textColor="#ffffff"
             android:textSize="16sp" />
 
@@ -21,7 +21,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Album view"
+            android:text="@string/album_view"
             android:textColor="#888888"
             android:textSize="11sp" />
 
@@ -35,7 +35,7 @@
                 android:id="@+id/view_list"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="List"
+                android:text="@string/view_list"
                 android:textColor="#ffffff"
                 android:textSize="14sp" />
 
@@ -43,7 +43,7 @@
                 android:id="@+id/view_grid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Grid"
+                android:text="@string/view_grid"
                 android:textColor="#ffffff"
                 android:textSize="14sp" />
         </RadioGroup>
@@ -52,7 +52,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Covers per row"
+            android:text="@string/covers_per_row"
             android:textColor="#888888"
             android:textSize="11sp" />
 
@@ -93,7 +93,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Lock screen"
+            android:text="@string/lock_screen"
             android:textColor="#888888"
             android:textSize="11sp" />
 
@@ -101,7 +101,7 @@
             android:id="@+id/lock_screen"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Show player and controls on the lock screen"
+            android:text="@string/lock_screen_player"
             android:textColor="#ffffff"
             android:textSize="13sp" />
 
@@ -109,7 +109,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Playback"
+            android:text="@string/playback"
             android:textColor="#888888"
             android:textSize="11sp" />
 
@@ -117,7 +117,7 @@
             android:id="@+id/shuffle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Shuffle album"
+            android:text="@string/shuffle_album"
             android:textColor="#ffffff"
             android:textSize="13sp" />
 
@@ -125,7 +125,7 @@
             android:id="@+id/volume_skip"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Volume buttons change track"
+            android:text="@string/volume_skip"
             android:textColor="#ffffff"
             android:textSize="13sp" />
 
@@ -133,7 +133,7 @@
             android:id="@+id/keep_alive"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Keep audio output alive (no pop between tracks)"
+            android:text="@string/keep_alive"
             android:textColor="#ffffff"
             android:textSize="13sp" />
 
@@ -147,7 +147,7 @@
                 android:id="@+id/repeat_off"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Repeat: off"
+                android:text="@string/repeat_off"
                 android:textColor="#ffffff"
                 android:textSize="14sp" />
 
@@ -155,7 +155,7 @@
                 android:id="@+id/repeat_all"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Repeat: all"
+                android:text="@string/repeat_all"
                 android:textColor="#ffffff"
                 android:textSize="14sp" />
 
@@ -163,7 +163,7 @@
                 android:id="@+id/repeat_one"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Repeat: one"
+                android:text="@string/repeat_one"
                 android:textColor="#ffffff"
                 android:textSize="14sp" />
         </RadioGroup>
@@ -172,7 +172,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Library"
+            android:text="@string/library"
             android:textColor="#888888"
             android:textSize="11sp" />
 
@@ -180,7 +180,7 @@
             android:id="@+id/rescan"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Rescan library" />
+            android:text="@string/rescan" />
 
         <TextView
             android:id="@+id/status"
