@@ -41,12 +41,23 @@ object Settings {
     fun sessionQuery(c: Context) = prefs(c).getString("session_query", null)
     fun sessionIndex(c: Context) = prefs(c).getInt("session_index", 0)
     fun sessionPos(c: Context) = prefs(c).getInt("session_pos", 0)
+    fun sessionPlaylist(c: Context) = prefs(c).getString("session_playlist", null)
 
-    fun saveSession(c: Context, album: String?, all: Boolean, query: String?, index: Int, path: String, pos: Int) {
+    fun saveSession(
+        c: Context,
+        album: String?,
+        all: Boolean,
+        query: String?,
+        playlist: String?,
+        index: Int,
+        path: String,
+        pos: Int
+    ) {
         prefs(c).edit()
             .putString("session_album", album)
             .putBoolean("session_all", all)
             .putString("session_query", query)
+            .putString("session_playlist", playlist)
             .putInt("session_index", index)
             .putString("session_path", path)
             .putInt("session_pos", pos)
@@ -58,6 +69,7 @@ object Settings {
             .remove("session_album")
             .remove("session_all")
             .remove("session_query")
+            .remove("session_playlist")
             .remove("session_index")
             .remove("session_path")
             .remove("session_pos")

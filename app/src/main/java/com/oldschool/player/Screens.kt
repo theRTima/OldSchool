@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,7 +54,8 @@ fun AlbumsScreen(
     onOpen: (String) -> Unit,
     onTracks: () -> Unit,
     onSearch: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onPlaylists: () -> Unit
 ) {
     val context = LocalContext.current
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
@@ -92,6 +94,19 @@ fun AlbumsScreen(
                         text = { Text("All tracks") },
                         onClick = { menu = false; onTracks() }
                     )
+                    DropdownMenuItem(
+                        text = { Text("Playlists") },
+                        onClick = { menu = false; onPlaylists() }
+                    )
+                    if (PlayerState.queueSize > 0) {
+                        DropdownMenuItem(
+                            text = { Text("Clear queue (${PlayerState.queueSize})") },
+                            onClick = {
+                                menu = false
+                                PlayerService.instance?.clearQueue()
+                            }
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Settings") },
                         onClick = { menu = false; onSettings() }
@@ -280,6 +295,7 @@ fun SearchScreen() {
 private fun QueueableTrack(t: AudioFile, selected: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
+    var pick by remember { mutableStateOf(false) }
     Box {
         TrackRow(t, selected, onClick, onLongClick = { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -297,6 +313,141 @@ private fun QueueableTrack(t: AudioFile, selected: Boolean, onClick: () -> Unit)
                     open = false
                 }
             )
+            DropdownMenuItem(
+                text = { Text("Add to playlist") },
+                onClick = {
+                    open = false
+                    pick = true
+                }
+            )
+        }
+    }
+    if (pick) {
+        PlaylistPicker(t.path) { pick = false }
+    }
+}
+
+@Composable
+private fun PlaylistPicker(path: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val items = remember { mutableStateOf(Playlists.list(context)) }
+    var creating by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to playlist") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (creating) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        label = { Text("Name") }
+                    )
+                    TextButton(onClick = {
+                        val p = Playlists.create(context, name.trim().ifEmpty { "Playlist" })
+                        Playlists.add(context, p.id, path)
+                        onDismiss()
+                    }) { Text("Create and add") }
+                } else {
+                    for (p in items.value) {
+                        Text(
+                            p.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    Playlists.add(context, p.id, path)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 10.dp)
+                        )
+                    }
+                    TextButton(onClick = { creating = true }) { Text("New playlist") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun PlaylistsScreen(onOpen: (String) -> Unit) {
+    val context = LocalContext.current
+    val items = remember { mutableStateOf(Playlists.list(context)) }
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            "Playlists",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(16.dp)
+        )
+        if (items.value.isEmpty()) {
+            Text(
+                "Long-press a track to add it to a playlist",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(items.value, key = { it.id }) { p ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpen(p.id) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(p.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${p.paths.size}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlaylistScreen(id: String) {
+    val context = LocalContext.current
+    var name by remember { mutableStateOf("") }
+    var tracks by remember { mutableStateOf<List<AudioFile>>(emptyList()) }
+    LaunchedEffect(id) {
+        val p = Playlists.byId(context, id)
+        name = p?.name ?: ""
+        if (p != null) {
+            val all = withContext(Dispatchers.IO) { Library.tracks(context) }
+            val byPath = all.associateBy { it.path }
+            tracks = p.paths.mapNotNull { byPath[it] }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text("${tracks.size}", style = MaterialTheme.typography.bodySmall)
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(tracks, key = { it.id }) { t ->
+                QueueableTrack(
+                    t = t,
+                    selected = PlayerState.track?.id == t.id,
+                    onClick = {
+                        PlayerService.command(
+                            context, PlayerService.ACTION_PLAY,
+                            index = tracks.indexOf(t), playlistId = id
+                        )
+                    }
+                )
+            }
         }
     }
 }

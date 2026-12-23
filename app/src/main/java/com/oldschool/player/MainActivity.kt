@@ -75,6 +75,8 @@ sealed interface Screen {
     data object Search : Screen
     data object Settings : Screen
     data object NowPlaying : Screen
+    data object Playlists : Screen
+    data class PlaylistDetail(val id: String) : Screen
 }
 
 private fun audioPermission(): String =
@@ -118,13 +120,16 @@ fun App() {
                     onOpen = { stack.add(Screen.AlbumDetail(it)) },
                     onTracks = { stack.add(Screen.Tracks) },
                     onSearch = { stack.add(Screen.Search) },
-                    onSettings = { stack.add(Screen.Settings) }
+                    onSettings = { stack.add(Screen.Settings) },
+                    onPlaylists = { stack.add(Screen.Playlists) }
                 )
                 is Screen.AlbumDetail -> AlbumScreen(s.path)
                 Screen.Tracks -> TracksScreen()
                 Screen.Search -> SearchScreen()
                 Screen.Settings -> SettingsScreen()
                 Screen.NowPlaying -> NowPlayingScreen()
+                Screen.Playlists -> PlaylistsScreen(onOpen = { stack.add(Screen.PlaylistDetail(it)) })
+                is Screen.PlaylistDetail -> PlaylistScreen(s.id)
             }
         }
         if (stack.last() != Screen.NowPlaying) {
