@@ -5,7 +5,7 @@ English version: [README.md](README.md)
 Музыкальный плеер для старых Android-телефонов. Писался под TCT/Alcatel MTC 960
 с Android 2.3.6: одно ядро ARMv6, экран 240x320, 207 МБ оперативной памяти.
 
-Код — обычная Java под Android SDK, без Gradle и AndroidX. APK весит около 46 КБ.
+Код — обычная Java под Android SDK, без Gradle и AndroidX. APK весит около 66 КБ.
 
 ## Возможности
 
@@ -46,6 +46,7 @@ English version: [README.md](README.md)
 
 ```bash
 ./build.sh                 # -> OldSchool.apk
+./test.sh                  # тесты на чистой Java: чтение тегов и сортировка
 ```
 
 ## Установка
