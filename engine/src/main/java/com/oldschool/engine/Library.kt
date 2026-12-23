@@ -1,6 +1,7 @@
 package com.oldschool.engine
 
 import android.content.Context
+import android.os.SystemClock
 import android.provider.MediaStore
 
 object Library {
@@ -10,8 +11,31 @@ object Library {
     const val SORT_LENGTH = 3
 
     private val CI = String.CASE_INSENSITIVE_ORDER
+    private const val CACHE_MS = 30_000L
 
+    private var cachedTracks: List<AudioFile>? = null
+    private var cachedAlbums: List<Album>? = null
+    private var cachedAt = 0L
+
+    @Synchronized
+    fun invalidate() {
+        cachedTracks = null
+        cachedAlbums = null
+    }
+
+    @Synchronized
     fun tracks(context: Context): List<AudioFile> {
+        val now = SystemClock.elapsedRealtime()
+        val c = cachedTracks
+        if (c != null && now - cachedAt < CACHE_MS) return c
+        val out = queryTracks(context)
+        cachedTracks = out
+        cachedAlbums = null
+        cachedAt = now
+        return out
+    }
+
+    private fun queryTracks(context: Context): List<AudioFile> {
         val out = ArrayList<AudioFile>()
         val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
@@ -44,7 +68,11 @@ object Library {
         return out
     }
 
+    @Synchronized
     fun albums(context: Context): List<Album> {
+        val now = SystemClock.elapsedRealtime()
+        val c = cachedAlbums
+        if (c != null && now - cachedAt < CACHE_MS) return c
         val byDir = LinkedHashMap<String, MutableList<AudioFile>>()
         for (t in tracks(context)) {
             val dir = t.path.substringBeforeLast('/', "")
@@ -61,6 +89,7 @@ object Library {
             out.add(Album(dir, folder, title, artist, year, list, list[0].albumId))
         }
         out.sortWith(compareBy(CI) { it.name })
+        cachedAlbums = out
         return out
     }
 
