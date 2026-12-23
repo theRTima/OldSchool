@@ -1,0 +1,96 @@
+package com.oldschool.engine
+
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import java.io.Closeable
+
+class Decoder(path: String) : Closeable {
+    private val extractor = MediaExtractor()
+    private val codec: MediaCodec
+    private val info = MediaCodec.BufferInfo()
+    val sampleRate: Int
+    val channels: Int
+    private var inputDone = false
+    private var outputDone = false
+    private var closed = false
+
+    init {
+        extractor.setDataSource(path)
+        var index = -1
+        var format: MediaFormat? = null
+        for (i in 0 until extractor.trackCount) {
+            val f = extractor.getTrackFormat(i)
+            val mime = f.getString(MediaFormat.KEY_MIME)
+            if (mime != null && mime.startsWith("audio/")) {
+                index = i
+                format = f
+                break
+            }
+        }
+        if (index < 0 || format == null) {
+            extractor.release()
+            throw IllegalStateException("No audio track in $path")
+        }
+        extractor.selectTrack(index)
+        sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+        channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        val mime = format.getString(MediaFormat.KEY_MIME)!!
+        codec = MediaCodec.createDecoderByType(mime)
+        codec.configure(format, null, null, 0)
+        codec.start()
+    }
+
+    fun read(out: ByteArray): Int {
+        while (!outputDone) {
+            if (!inputDone) {
+                val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)
+                if (inIndex >= 0) {
+                    val buf = codec.getInputBuffer(inIndex)!!
+                    val size = extractor.readSampleData(buf, 0)
+                    if (size < 0) {
+                        codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                        extractor.advance()
+                    }
+                }
+            }
+            val outIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            if (outIndex >= 0) {
+                val buf = codec.getOutputBuffer(outIndex)!!
+                buf.position(info.offset)
+                buf.limit(info.offset + info.size)
+                val n = info.size
+                if (n > out.size) throw IllegalStateException("Decoder chunk is too big")
+                if (n > 0) buf.get(out, 0, n)
+                codec.releaseOutputBuffer(outIndex, false)
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                if (n > 0) return n
+            }
+        }
+        return -1
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        try {
+            codec.stop()
+        } catch (e: Exception) {
+        }
+        try {
+            codec.release()
+        } catch (e: Exception) {
+        }
+        try {
+            extractor.release()
+        } catch (e: Exception) {
+        }
+    }
+
+    companion object {
+        private const val TIMEOUT_US = 10_000L
+    }
+}
