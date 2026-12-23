@@ -18,7 +18,7 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 - now playing screen: album art, title and artist, seek bar, prev/play/next
 - lock screen: the now playing screen opens over the keyguard with cover and controls
   when the screen wakes while a track is loaded; a notification with art and buttons while playing
-- settings: album view, lock screen player on/off, shuffle album, repeat off/all/one, rescan library
+- settings: album view, lock screen player on/off, shuffle album, repeat off/all/one, volume buttons track skip, rescan library
 - volume buttons: tap for a volume step, hold VOLUME_UP for the next track, hold VOLUME_DOWN for the previous one
 - headset button: play/pause; playback pauses when the headphones are unplugged
 

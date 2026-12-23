@@ -109,6 +109,7 @@ public class PlayerService extends Service {
                 ignoreVolumeValue = -1;
                 if (v == expected) return;
             }
+            if (!Settings.volumeSkip(PlayerService.this)) return;
             if (!playing) return;
             if (intent.getIntExtra(EXTRA_VOLUME_STREAM, -1) != AudioManager.STREAM_MUSIC) return;
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);

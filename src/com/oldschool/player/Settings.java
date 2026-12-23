@@ -38,6 +38,14 @@ public class Settings {
         prefs(c).edit().putBoolean("shuffle", on).commit();
     }
 
+    public static boolean volumeSkip(Context c) {
+        return prefs(c).getBoolean("volume_skip", true);
+    }
+
+    public static void setVolumeSkip(Context c, boolean on) {
+        prefs(c).edit().putBoolean("volume_skip", on).commit();
+    }
+
     public static int repeat(Context c) {
         return prefs(c).getInt("repeat", REPEAT_ALL);
     }

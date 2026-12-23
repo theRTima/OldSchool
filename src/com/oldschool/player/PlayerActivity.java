@@ -25,11 +25,13 @@ public abstract class PlayerActivity extends Activity {
     public boolean onKeyLongPress(int keyCode, KeyEvent event) {
         if (svc == null) svc = PlayerService.get();
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            if (!Settings.volumeSkip(this)) return false;
             volumeLongPressed = true;
             if (svc != null) svc.next();
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (!Settings.volumeSkip(this)) return false;
             volumeLongPressed = true;
             if (svc != null) svc.prevTrack();
             return true;

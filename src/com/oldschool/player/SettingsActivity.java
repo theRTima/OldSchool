@@ -45,6 +45,14 @@ public class SettingsActivity extends PlayerActivity {
             }
         });
 
+        CheckBox volumeSkip = (CheckBox) findViewById(R.id.volume_skip);
+        volumeSkip.setChecked(Settings.volumeSkip(this));
+        volumeSkip.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                Settings.setVolumeSkip(SettingsActivity.this, checked);
+            }
+        });
+
         RadioGroup repeatGroup = (RadioGroup) findViewById(R.id.repeat_group);
         int rep = Settings.repeat(this);
         repeatGroup.check(rep == Settings.REPEAT_OFF ? R.id.repeat_off : rep == Settings.REPEAT_ONE ? R.id.repeat_one : R.id.repeat_all);

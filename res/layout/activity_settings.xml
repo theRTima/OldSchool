@@ -80,6 +80,14 @@
             android:textColor="#ffffff"
             android:textSize="13sp" />
 
+        <CheckBox
+            android:id="@+id/volume_skip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Volume buttons change track"
+            android:textColor="#ffffff"
+            android:textSize="13sp" />
+
         <RadioGroup
             android:id="@+id/repeat_group"
             android:layout_width="match_parent"
