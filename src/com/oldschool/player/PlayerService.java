@@ -306,10 +306,14 @@ public class PlayerService extends Service {
                     prepared = true;
                     errorCount = 0;
                     if (autoStart) {
+                        try { mp.setVolume(0f, 0f); } catch (Exception e) { }
                         start();
+                        fadeIn(mp);
+                        scheduleFadeOut(mp);
                     } else {
                         autoStart = true;
                         playing = false;
+                        try { mp.setVolume(1f, 1f); } catch (Exception e) { }
                         updateNotification();
                         notifyState();
                     }
@@ -319,8 +323,11 @@ public class PlayerService extends Service {
                 public void onCompletion(MediaPlayer mp) {
                     int rep = Settings.repeat(PlayerService.this);
                     if (rep == Settings.REPEAT_ONE) {
+                        try { mp.setVolume(0f, 0f); } catch (Exception e) { }
                         seekTo(0);
                         start();
+                        fadeIn(mp);
+                        scheduleFadeOut(mp);
                     } else if (rep == Settings.REPEAT_OFF && index >= playlist.size() - 1) {
                         autoStart = false;
                         playAt(0);
@@ -428,6 +435,41 @@ public class PlayerService extends Service {
 
             }
         }
+    }
+
+    private void fadeIn(final MediaPlayer mp) {
+        fade(mp, 0f, 1f, 6, 30);
+    }
+
+    private void fade(final MediaPlayer mp, final float from, final float to, int steps, int stepMs) {
+        for (int i = 1; i <= steps; i++) {
+            final float v = from + (to - from) * i / steps;
+            handler.postDelayed(new Runnable() {
+                public void run() {
+                    if (player != mp) return;
+                    try {
+                        mp.setVolume(v, v);
+                    } catch (Exception e) {
+                    }
+                }
+            }, i * stepMs);
+        }
+    }
+
+    private void scheduleFadeOut(final MediaPlayer mp) {
+        int d;
+        try {
+            d = mp.getDuration();
+        } catch (Exception e) {
+            return;
+        }
+        if (d < 1200) return;
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (player != mp || !playing) return;
+                fade(mp, 1f, 0f, 5, 60);
+            }
+        }, d - 300);
     }
 
     public void stop() {

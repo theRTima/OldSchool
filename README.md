@@ -24,8 +24,9 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 
 ## Audio and battery
 
-- the platform `MediaPlayer` decodes the file as it is: no equalizer, no effects, no volume
-  scaling, no transcoding
+- the platform `MediaPlayer` decodes the file as it is: no equalizer, no effects, no
+  transcoding; a track fades in and out for about 200 ms at its edges, which keeps the
+  track change from popping
 - audio focus is taken with `AUDIOFOCUS_GAIN`; if focus is lost for a moment the track
   pauses and resumes after
 - the partial wake lock is requested with `MediaPlayer.setWakeMode` and is held only while
