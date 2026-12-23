@@ -1,0 +1,66 @@
+package com.oldschool.player
+
+import android.content.Context
+
+object Settings {
+    const val VIEW_LIST = 0
+    const val VIEW_GRID = 1
+    const val REPEAT_OFF = 0
+    const val REPEAT_ALL = 1
+    const val REPEAT_ONE = 2
+
+    private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun view(c: Context) = prefs(c).getInt("view", VIEW_GRID)
+    fun setView(c: Context, v: Int) = prefs(c).edit().putInt("view", v).apply()
+
+    fun gridCols(c: Context) = prefs(c).getInt("grid_cols", 2)
+    fun setGridCols(c: Context, n: Int) = prefs(c).edit().putInt("grid_cols", n).apply()
+
+    fun lockScreen(c: Context) = prefs(c).getBoolean("lockscreen", true)
+    fun setLockScreen(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lockscreen", on).apply()
+
+    fun shuffle(c: Context) = prefs(c).getBoolean("shuffle", false)
+    fun setShuffle(c: Context, on: Boolean) = prefs(c).edit().putBoolean("shuffle", on).apply()
+
+    fun volumeSkip(c: Context) = prefs(c).getBoolean("volume_skip", true)
+    fun setVolumeSkip(c: Context, on: Boolean) = prefs(c).edit().putBoolean("volume_skip", on).apply()
+
+    fun repeat(c: Context) = prefs(c).getInt("repeat", REPEAT_ALL)
+    fun setRepeat(c: Context, mode: Int) = prefs(c).edit().putInt("repeat", mode).apply()
+
+    fun keepAlive(c: Context) = prefs(c).getBoolean("keep_alive", false)
+    fun setKeepAlive(c: Context, on: Boolean) = prefs(c).edit().putBoolean("keep_alive", on).apply()
+
+    fun trackSort(c: Context) = prefs(c).getInt("track_sort", 0)
+    fun setTrackSort(c: Context, mode: Int) = prefs(c).edit().putInt("track_sort", mode).apply()
+
+    fun hasSession(c: Context) = prefs(c).getString("session_path", null) != null
+    fun sessionAlbum(c: Context) = prefs(c).getString("session_album", null)
+    fun sessionAll(c: Context) = prefs(c).getBoolean("session_all", false)
+    fun sessionQuery(c: Context) = prefs(c).getString("session_query", null)
+    fun sessionIndex(c: Context) = prefs(c).getInt("session_index", 0)
+    fun sessionPos(c: Context) = prefs(c).getInt("session_pos", 0)
+
+    fun saveSession(c: Context, album: String?, all: Boolean, query: String?, index: Int, path: String, pos: Int) {
+        prefs(c).edit()
+            .putString("session_album", album)
+            .putBoolean("session_all", all)
+            .putString("session_query", query)
+            .putInt("session_index", index)
+            .putString("session_path", path)
+            .putInt("session_pos", pos)
+            .apply()
+    }
+
+    fun clearSession(c: Context) {
+        prefs(c).edit()
+            .remove("session_album")
+            .remove("session_all")
+            .remove("session_query")
+            .remove("session_index")
+            .remove("session_path")
+            .remove("session_pos")
+            .apply()
+    }
+}

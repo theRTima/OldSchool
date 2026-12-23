@@ -1,0 +1,22 @@
+package com.oldschool.player
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.oldschool.engine.AudioFile
+
+object PlayerState {
+    var track by mutableStateOf<AudioFile?>(null)
+    var playing by mutableStateOf(false)
+    var position by mutableStateOf(0)
+    var duration by mutableStateOf(0)
+    var queueSize by mutableStateOf(0)
+
+    fun update(t: AudioFile?, isPlaying: Boolean, pos: Int, dur: Int, q: Int) {
+        track = t
+        playing = isPlaying
+        position = pos
+        duration = dur
+        queueSize = q
+    }
+}

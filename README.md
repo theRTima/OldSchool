@@ -4,14 +4,26 @@ Android music player. `main` is the rewrite for modern Android (minSdk 26), buil
 requirements: best possible sound quality and external DAC support. The old player for the
 Android 2.3.6 phone lives on the `legacy_android` branch.
 
-## Status — 0.1.0-dev
+## Status — 0.2.0-dev (feature parity with the old player)
 
-- Gradle project with two modules: `:engine` (Kotlin audio engine) and `:app` (Jetpack Compose UI).
-- Library: tracks from MediaStore, list with title, artist and duration.
-- Playback: `MediaExtractor` + `MediaCodec` decode loop, output through `AudioTrack` opened at the
-  source sample rate in low-latency mode; the next track starts when the current one ends.
-- Checked on an Android 15 phone (Xiaomi) and an API 37 emulator: 44.1 kHz AAC and 96 kHz FLAC
-  each open the output at their own sample rate.
+- Albums from the device library (MediaStore) as a list or a grid with covers, 2–4 per row;
+  album page with cover, artist, album title and year (parsed from `Artist [Year] - Album`
+  folder names).
+- All tracks list with sorting (title, artist, album, length) that cycles on header tap, search
+  screen, queue (long-press a track: Play next / Add to queue).
+- Playback service: foreground notification with controls, media session, audio focus, headset
+  buttons, wake lock, next track on end, repeat off/all/one, shuffle.
+- Now playing screen: cover, title, artist, seek bar, prev / play / next.
+- Volume buttons: hold to skip; double press with the screen off (option).
+- Settings: album view, covers per row, lock screen player, shuffle, repeat, volume buttons
+  track skip, keep audio output alive.
+- Session restore: the last track and position come back paused on the next app start.
+- Home screen widgets: 1×1 play/pause, 4×1 now playing, 4×2 player with cover and progress.
+- Fades at track edges so switching tracks does not pop; optional keep-alive silent stream.
+- Same launcher icon as the old app.
+
+Engine: `MediaExtractor` + `MediaCodec` decode loop, output through `AudioTrack` opened at the
+source sample rate in low-latency mode.
 
 ## Build
 
@@ -25,15 +37,23 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## Layout
 
 - `engine/src/main/java/com/oldschool/engine/`
-  - `AudioFile.kt` — track model
-  - `Library.kt` — MediaStore query
-  - `Decoder.kt` — MediaExtractor + MediaCodec decode loop
-  - `Player.kt` — playback thread, AudioTrack at the source rate
-- `app/src/main/java/com/oldschool/player/MainActivity.kt` — Compose track list and player bar
+  - `AudioFile.kt`, `Album.kt` — models
+  - `Library.kt` — MediaStore query, album grouping, sorting, search
+  - `Covers.kt` — album art loader
+  - `Decoder.kt` — MediaExtractor + MediaCodec decode loop, seek
+  - `Player.kt` — playback thread, AudioTrack at the source rate, fades
+  - `KeepAlive.kt` — optional silent stream that keeps the output open
+- `app/src/main/java/com/oldschool/player/`
+  - `MainActivity.kt` — Compose app shell, navigation, mini player
+  - `Screens.kt` — albums, album, tracks, search, settings, now playing
+  - `PlayerService.kt` — foreground service, MediaSession, notification
+  - `PlayerState.kt` — playback state for the UI
+  - `Settings.kt` — preferences and saved session
+  - `VolumeSkip.kt` — screen-off volume double press skip
+  - `Widgets.kt`, `WidgetProviders.kt` — home screen widgets
 
 ## Next
 
-- Playback service with a media session and notification so audio keeps playing in the background.
 - Gapless: decode the next track ahead and feed one continuous output stream.
 - Higher-precision path (float / 24-bit) and the bit-perfect route on Android 14+.
 - USB DAC output: native rate, then a direct USB Audio Class driver.

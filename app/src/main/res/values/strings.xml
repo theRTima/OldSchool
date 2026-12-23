@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OldSchool</string>
+    <string name="cd_prev">Previous</string>
+    <string name="cd_play">Play or pause</string>
+    <string name="cd_next">Next</string>
+    <string name="cd_cover">Album cover</string>
+    <string name="widget_idle">Tap play to start</string>
+    <string name="widget_toggle_label">OldSchool: play / pause</string>
+    <string name="widget_now_playing_label">OldSchool: now playing</string>
+    <string name="widget_player_label">OldSchool: player with cover</string>
 </resources>

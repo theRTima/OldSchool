@@ -73,6 +73,16 @@ class Decoder(path: String) : Closeable {
         return -1
     }
 
+    fun seekTo(ms: Int) {
+        try {
+            extractor.seekTo(ms.toLong() * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            codec.flush()
+            inputDone = false
+            outputDone = false
+        } catch (e: Exception) {
+        }
+    }
+
     override fun close() {
         if (closed) return
         closed = true

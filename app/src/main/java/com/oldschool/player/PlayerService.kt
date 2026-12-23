@@ -1,0 +1,552 @@
+package com.oldschool.player
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import androidx.core.app.NotificationCompat
+import androidx.media.app.NotificationCompat.MediaStyle
+import androidx.core.content.ContextCompat
+import com.oldschool.engine.AudioFile
+import com.oldschool.engine.Covers
+import com.oldschool.engine.KeepAlive
+import com.oldschool.engine.Library
+import com.oldschool.engine.Player
+
+class PlayerService : Service() {
+
+    companion object {
+        const val ACTION_PLAY = "com.oldschool.player.PLAY"
+        const val ACTION_TOGGLE = "com.oldschool.player.TOGGLE"
+        const val ACTION_NEXT = "com.oldschool.player.NEXT"
+        const val ACTION_PREV = "com.oldschool.player.PREV"
+        const val ACTION_STOP = "com.oldschool.player.STOP"
+        const val ACTION_ENQUEUE = "com.oldschool.player.ENQUEUE"
+        const val ACTION_RESTORE = "com.oldschool.player.RESTORE"
+        const val EXTRA_INDEX = "index"
+        const val EXTRA_ALBUM = "album"
+        const val EXTRA_ALL = "all"
+        const val EXTRA_QUERY = "query"
+        const val EXTRA_PATH = "path"
+        const val EXTRA_NEXT = "next"
+
+        private const val CHANNEL_ID = "playback"
+        private const val NOTIF_ID = 1
+        private const val TICK_MS = 500L
+
+        @Volatile
+        var instance: PlayerService? = null
+            private set
+
+        fun command(
+            ctx: Context,
+            action: String,
+            index: Int = -1,
+            album: String? = null,
+            all: Boolean = false,
+            query: String? = null,
+            path: String? = null,
+            next: Boolean = false
+        ) {
+            val i = Intent(ctx, PlayerService::class.java).setAction(action)
+            if (index >= 0) i.putExtra(EXTRA_INDEX, index)
+            if (album != null) i.putExtra(EXTRA_ALBUM, album)
+            if (all) i.putExtra(EXTRA_ALL, true)
+            if (query != null) i.putExtra(EXTRA_QUERY, query)
+            if (path != null) i.putExtra(EXTRA_PATH, path)
+            if (next) i.putExtra(EXTRA_NEXT, true)
+            ContextCompat.startForegroundService(ctx, i)
+        }
+
+        fun albums(ctx: Context): List<com.oldschool.engine.Album> = Library.albums(ctx)
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val player = Player()
+    private val playlist = ArrayList<AudioFile>()
+    private val queue = ArrayList<AudioFile>()
+
+    private lateinit var audioManager: AudioManager
+    private lateinit var session: MediaSessionCompat
+    private var index = -1
+    private var srcAlbum: String? = null
+    private var srcAll = false
+    private var srcQuery: String? = null
+    private var foregrounded = false
+    private var errorCount = 0
+    private var resumeOnFocus = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var cover: Bitmap? = null
+    private var coverFor: Long = -1
+    private var volumeSkip: VolumeSkip? = null
+    private var focusRequest: AudioFocusRequest? = null
+
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (player.isPlaying()) pause()
+        }
+    }
+
+    private var ticks = 0
+    private var widgetTrack: Long = -1
+    private var widgetPlaying = false
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (player.isPlaying()) {
+                publish()
+                ticks++
+                if (ticks % 10 == 0) Widgets.updateProgress(this@PlayerService)
+                handler.postDelayed(this, TICK_MS)
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        audioManager = getSystemService(AudioManager::class.java)
+        session = MediaSessionCompat(this, "OldSchool")
+        session.setCallback(object : MediaSessionCompat.Callback() {
+            override fun onPlay() = resume()
+            override fun onPause() = pause()
+            override fun onSkipToNext() = next()
+            override fun onSkipToPrevious() = prev()
+            override fun onStop() = stopPlayback()
+            override fun onSeekTo(pos: Long) {
+                player.seekTo(pos.toInt())
+            }
+        })
+        session.isActive = true
+        val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(noisyReceiver, filter)
+        }
+        volumeSkip = VolumeSkip(this, audioManager)
+        volumeSkip?.start()
+        player.listener = object : Player.Listener {
+            override fun onTrackStarted(file: AudioFile, sampleRate: Int, channels: Int) {
+                handler.post { onStarted(file) }
+            }
+
+            override fun onTrackEnded(file: AudioFile) {
+                handler.post { onEnded(file) }
+            }
+
+            override fun onError(file: AudioFile, message: String) {
+                handler.post { onError(file) }
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent != null) {
+            when (intent.action) {
+                ACTION_PLAY -> {
+                    val album = intent.getStringExtra(EXTRA_ALBUM)
+                    val query = intent.getStringExtra(EXTRA_QUERY)
+                    when {
+                        album != null -> playAlbum(album, intent.getIntExtra(EXTRA_INDEX, 0))
+                        query != null -> playSearch(query, intent.getIntExtra(EXTRA_INDEX, 0))
+                        intent.getBooleanExtra(EXTRA_ALL, false) -> playAll(intent.getIntExtra(EXTRA_INDEX, 0))
+                        else -> playAt(intent.getIntExtra(EXTRA_INDEX, 0))
+                    }
+                }
+                ACTION_ENQUEUE -> enqueue(intent.getStringExtra(EXTRA_PATH), intent.getBooleanExtra(EXTRA_NEXT, false))
+                ACTION_RESTORE -> restore()
+                ACTION_TOGGLE -> toggle()
+                ACTION_NEXT -> next()
+                ACTION_PREV -> prev()
+                ACTION_STOP -> stopPlayback()
+            }
+        }
+        if (!foregrounded) {
+            startForeground(NOTIF_ID, buildNotification())
+            foregrounded = true
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        handler.removeCallbacks(tick)
+        KeepAlive.stop()
+        player.stop()
+        player.listener = null
+        try {
+            unregisterReceiver(noisyReceiver)
+        } catch (e: Exception) {
+        }
+        volumeSkip?.stop()
+        releaseWakeLock()
+        session.isActive = false
+        session.release()
+        audioManager.abandonAudioFocusRequestCompat(focusRequest)
+        instance = null
+        super.onDestroy()
+    }
+
+    private fun AudioManager.abandonAudioFocusRequestCompat(req: AudioFocusRequest?) {
+        if (req != null) abandonAudioFocusRequest(req)
+    }
+
+    private fun requestFocus(): Boolean {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+        if (focusRequest == null) {
+            focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener { focus ->
+                    when (focus) {
+                        AudioManager.AUDIOFOCUS_LOSS -> pause()
+                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> if (player.isPlaying()) {
+                            resumeOnFocus = true
+                            pause()
+                        }
+                        AudioManager.AUDIOFOCUS_GAIN -> if (resumeOnFocus) {
+                            resumeOnFocus = false
+                            resume()
+                        }
+                    }
+                }
+                .build()
+        }
+        return audioManager.requestAudioFocus(focusRequest!!) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock == null) {
+            val pm = getSystemService(PowerManager::class.java)
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OldSchool:playback")
+            wakeLock?.setReferenceCounted(false)
+        }
+        wakeLock?.acquire(30 * 60 * 1000L)
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun onStarted(file: AudioFile) {
+        keepAliveIfNeeded()
+        acquireWakeLock()
+        updateSession(file)
+        publish()
+        saveSession()
+        handler.removeCallbacks(tick)
+        handler.postDelayed(tick, TICK_MS)
+        if (coverFor != file.albumId) {
+            coverFor = file.albumId
+            cover = null
+            Thread({
+                val c = Covers.load(this, file.albumId, 512)
+                handler.post {
+                    if (coverFor == file.albumId) {
+                        cover = c
+                        updateSession(file)
+                        publish()
+                    }
+                }
+            }, "OldSchool-cover").start()
+        }
+    }
+
+    private fun onEnded(file: AudioFile) {
+        if (queue.isNotEmpty()) {
+            val t = queue.removeAt(0)
+            if (index + 1 <= playlist.size) playlist.add(index + 1, t) else playlist.add(t)
+            playAt(index + 1)
+            return
+        }
+        when (Settings.repeat(this)) {
+            Settings.REPEAT_ONE -> playAt(index)
+            Settings.REPEAT_OFF -> if (index >= playlist.size - 1) {
+                pause()
+            } else {
+                playAt(index + 1)
+            }
+            else -> if (playlist.isNotEmpty()) playAt((index + 1) % playlist.size)
+        }
+    }
+
+    private fun onError(file: AudioFile) {
+        if (errorCount >= playlist.size) {
+            errorCount = 0
+            pause()
+            return
+        }
+        errorCount++
+        if (index + 1 < playlist.size) playAt(index + 1) else pause()
+    }
+
+    private fun toggle() {
+        if (player.isPlaying()) pause()
+        else if (PlayerState.track != null) resume()
+        else if (playlist.isEmpty()) playAll(0) else playAt(if (index < 0) 0 else index)
+    }
+
+    private fun resume() {
+        if (player.isPlaying()) return
+        if (!requestFocus()) return
+        player.resume()
+        keepAliveIfNeeded()
+        publish()
+        handler.removeCallbacks(tick)
+        handler.postDelayed(tick, TICK_MS)
+    }
+
+    private fun pause() {
+        player.pause()
+        handler.removeCallbacks(tick)
+        KeepAlive.stop()
+        releaseWakeLock()
+        publish()
+        saveSession()
+    }
+
+    internal fun next() {
+        if (playlist.isEmpty()) return
+        playAt((index + 1) % playlist.size)
+    }
+
+    internal fun prev() {
+        if (playlist.isEmpty()) return
+        if (player.positionMs() > 3000) player.seekTo(0)
+        else playAt((index - 1 + playlist.size) % playlist.size)
+    }
+
+    private fun stopPlayback() {
+        pause()
+        Settings.clearSession(this)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        foregrounded = false
+        stopSelf()
+    }
+
+    private fun playAlbum(albumPath: String, startIndex: Int) {
+        val albums = Library.albums(this)
+        val album = albums.firstOrNull { it.path == albumPath }
+        if (album != null) {
+            playlist.clear()
+            playlist.addAll(album.tracks)
+            srcAlbum = albumPath
+            srcAll = false
+            srcQuery = null
+            playAt(arrange(startIndex))
+        }
+    }
+
+    private fun playAll(startIndex: Int) {
+        playlist.clear()
+        playlist.addAll(Library.sortedBy(Library.tracks(this), Settings.trackSort(this)))
+        srcAlbum = null
+        srcAll = true
+        srcQuery = null
+        if (playlist.isNotEmpty()) playAt(arrange(startIndex))
+    }
+
+    private fun playSearch(query: String, startIndex: Int) {
+        playlist.clear()
+        playlist.addAll(Library.search(Library.tracks(this), query))
+        srcAlbum = null
+        srcAll = false
+        srcQuery = query
+        if (playlist.isNotEmpty()) playAt(arrange(startIndex))
+    }
+
+    private fun arrange(startIndex: Int): Int {
+        if (!Settings.shuffle(this) || playlist.size <= 1) return startIndex
+        val picked = playlist.getOrNull(startIndex)
+        playlist.shuffle()
+        if (picked != null) {
+            val pos = playlist.indexOf(picked)
+            if (pos > 0) java.util.Collections.swap(playlist, 0, pos)
+        }
+        return 0
+    }
+
+    private fun playAt(i: Int) {
+        if (playlist.isEmpty()) return
+        index = ((i % playlist.size) + playlist.size) % playlist.size
+        errorCount = 0
+        if (!requestFocus()) return
+        player.play(playlist[index])
+    }
+
+    private fun enqueue(path: String?, next: Boolean) {
+        val t = findTrack(path) ?: return
+        if (next) queue.add(0, t) else queue.add(t)
+        PlayerState.queueSize = queue.size
+    }
+
+    private fun findTrack(path: String?): AudioFile? {
+        if (path == null) return null
+        return playlist.firstOrNull { it.path == path }
+            ?: Library.tracks(this).firstOrNull { it.path == path }
+    }
+
+    fun clearQueue() {
+        queue.clear()
+        PlayerState.queueSize = 0
+    }
+
+    fun seekTo(ms: Int) {
+        player.seekTo(ms)
+    }
+
+    fun enqueueItem(t: AudioFile, next: Boolean) {
+        if (next) queue.add(0, t) else queue.add(t)
+        PlayerState.queueSize = queue.size
+    }
+
+    private fun restore() {
+        if (player.isPlaying() || playlist.isNotEmpty()) return
+        val album = Settings.sessionAlbum(this)
+        val all = Settings.sessionAll(this)
+        val query = Settings.sessionQuery(this)
+        if (album == null && !all && query == null) return
+        srcAlbum = album
+        srcAll = all
+        srcQuery = query
+        if (album != null) {
+            Library.albums(this).firstOrNull { it.path == album }?.let { playlist.addAll(it.tracks) }
+        } else if (all) {
+            playlist.addAll(Library.sortedBy(Library.tracks(this), Settings.trackSort(this)))
+        } else if (query != null) {
+            playlist.addAll(Library.search(Library.tracks(this), query))
+        }
+        if (playlist.isEmpty()) return
+        index = Settings.sessionIndex(this).coerceIn(0, playlist.size - 1)
+        player.play(playlist[index], Settings.sessionPos(this), true)
+    }
+
+    private fun saveSession() {
+        val t = playlist.getOrNull(index) ?: return
+        Settings.saveSession(this, srcAlbum, srcAll, srcQuery, index, t.path, player.positionMs())
+    }
+
+    private fun keepAliveIfNeeded() {
+        if (Settings.keepAlive(this) && player.isPlaying()) KeepAlive.start()
+    }
+
+    private fun publish() {
+        val t = playlist.getOrNull(index)
+        val playing = player.isPlaying()
+        PlayerState.update(t, playing, player.positionMs(), t?.duration?.toInt() ?: 0, queue.size)
+        session.setPlaybackState(
+            PlaybackStateCompat.Builder()
+                .setActions(
+                    PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
+                        PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO
+                )
+                .setState(
+                    if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
+                    player.positionMs().toLong(), 1f
+                )
+                .build()
+        )
+        if (foregrounded) notify(buildNotification())
+        if (t?.id != widgetTrack || playing != widgetPlaying) {
+            widgetTrack = t?.id ?: -1
+            widgetPlaying = playing
+            Widgets.updateAll(this)
+        }
+    }
+
+    private fun updateSession(file: AudioFile) {
+        session.setMetadata(
+            MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, file.title)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, file.artist)
+                .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, file.album)
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, file.duration)
+                .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, cover)
+                .build()
+        )
+    }
+
+    private fun buildNotification(): Notification {
+        val t = playlist.getOrNull(index)
+        val playing = player.isPlaying()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                val ch = NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW)
+                ch.setShowBadge(false)
+                nm.createNotificationChannel(ch)
+            }
+        }
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val toggle = PendingIntent.getService(
+            this, 1, Intent(this, PlayerService::class.java).setAction(ACTION_TOGGLE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val prev = PendingIntent.getService(
+            this, 2, Intent(this, PlayerService::class.java).setAction(ACTION_PREV),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val next = PendingIntent.getService(
+            this, 3, Intent(this, PlayerService::class.java).setAction(ACTION_NEXT),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val vis = if (Settings.lockScreen(this)) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE
+        val b = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(t?.title ?: "OldSchool")
+            .setContentText(t?.artist ?: "Nothing playing")
+            .setContentIntent(open)
+            .setVisibility(vis)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .addAction(android.R.drawable.ic_media_previous, "Previous", prev)
+            .addAction(
+                if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (playing) "Pause" else "Play", toggle
+            )
+            .addAction(android.R.drawable.ic_media_next, "Next", next)
+        if (cover != null) b.setLargeIcon(cover)
+        b.setStyle(
+            MediaStyle()
+                .setMediaSession(session.sessionToken)
+                .setShowActionsInCompactView(0, 1, 2)
+        )
+        b.setOngoing(playing)
+        return b.build()
+    }
+
+    private fun notify(n: Notification) {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.notify(NOTIF_ID, n)
+    }
+}

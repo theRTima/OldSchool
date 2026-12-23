@@ -2,6 +2,7 @@
 agp = "9.5.2"
 kotlin = "2.2.20"
 coreKtx = "1.19.1"
+media = "1.7.0"
 activityCompose = "1.13.1"
 composeBom = "2026.12.00"
 junit = "4.13.2"
@@ -9,6 +10,7 @@ junit = "4.13.2"
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-media = { group = "androidx.media", name = "media", version.ref = "media" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-foundation = { group = "androidx.compose.foundation", name = "foundation" }
