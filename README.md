@@ -5,7 +5,7 @@
 Music player for old Android phones. It was written for a TCT/Alcatel MTC 960
 running Android 2.3.6: a single ARMv6 core, a 240x320 screen, 207 MB of RAM.
 
-The code is plain Java against the Android SDK, no Gradle and no AndroidX. The APK is about 66 KB.
+The code is plain Java against the Android SDK, no Gradle and no AndroidX. The APK is about 74 KB.
 
 ## Features
 
