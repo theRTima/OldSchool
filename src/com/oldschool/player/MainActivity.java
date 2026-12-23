@@ -22,6 +22,7 @@ public class MainActivity extends PlayerActivity {
     private static final int MENU_VIEW = 1;
     private static final int MENU_NOW_PLAYING = 2;
     private static final int MENU_SETTINGS = 3;
+    private static final int MENU_TRACKS = 4;
 
     private final ArrayList<Album> albums = new ArrayList<Album>();
     private final Handler handler = new Handler();
@@ -68,8 +69,9 @@ public class MainActivity extends PlayerActivity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, MENU_VIEW, 0, Settings.view(this) == Settings.VIEW_GRID ? "List view" : "Grid view");
-        menu.add(0, MENU_NOW_PLAYING, 1, "Now playing");
-        menu.add(0, MENU_SETTINGS, 2, "Settings");
+        menu.add(0, MENU_TRACKS, 1, "All tracks");
+        menu.add(0, MENU_NOW_PLAYING, 2, "Now playing");
+        menu.add(0, MENU_SETTINGS, 3, "Settings");
         return true;
     }
 
@@ -78,6 +80,10 @@ public class MainActivity extends PlayerActivity {
         if (item.getItemId() == MENU_VIEW) {
             Settings.setView(this, Settings.view(this) == Settings.VIEW_GRID ? Settings.VIEW_LIST : Settings.VIEW_GRID);
             applyView();
+            return true;
+        }
+        if (item.getItemId() == MENU_TRACKS) {
+            startActivity(new Intent(this, TracksActivity.class));
             return true;
         }
         if (item.getItemId() == MENU_NOW_PLAYING) {

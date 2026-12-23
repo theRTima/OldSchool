@@ -74,6 +74,7 @@ public class AlbumActivity extends PlayerActivity {
                 h = new ViewHolder();
                 h.title = (TextView) convertView.findViewById(R.id.title);
                 h.artist = (TextView) convertView.findViewById(R.id.artist);
+                h.dur = (TextView) convertView.findViewById(R.id.dur);
                 convertView.setTag(h);
             } else {
                 h = (ViewHolder) convertView.getTag();
@@ -81,6 +82,7 @@ public class AlbumActivity extends PlayerActivity {
             Track t = tracks.get(position);
             h.title.setText(t.name());
             h.artist.setText(t.artistName());
+            if (h.dur != null) h.dur.setText(t.duration > 0 ? Track.time(t.duration) : "");
             return convertView;
         }
     }
@@ -88,5 +90,6 @@ public class AlbumActivity extends PlayerActivity {
     private static class ViewHolder {
         TextView title;
         TextView artist;
+        TextView dur;
     }
 }

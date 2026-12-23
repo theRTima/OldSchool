@@ -88,6 +88,14 @@
             android:textColor="#ffffff"
             android:textSize="13sp" />
 
+        <CheckBox
+            android:id="@+id/keep_alive"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Keep audio output alive (no pop between tracks)"
+            android:textColor="#ffffff"
+            android:textSize="13sp" />
+
         <RadioGroup
             android:id="@+id/repeat_group"
             android:layout_width="match_parent"

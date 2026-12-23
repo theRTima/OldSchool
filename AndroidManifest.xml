@@ -37,6 +37,12 @@
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar" />
 
+        <activity android:name=".TracksActivity"
+            android:label="Tracks"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.NoTitleBar" />
+
         <activity android:name=".NowPlayingActivity"
             android:label="Now Playing"
             android:screenOrientation="portrait"

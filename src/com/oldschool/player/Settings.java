@@ -53,4 +53,20 @@ public class Settings {
     public static void setRepeat(Context c, int mode) {
         prefs(c).edit().putInt("repeat", mode).commit();
     }
+
+    public static boolean keepAlive(Context c) {
+        return prefs(c).getBoolean("keep_alive", false);
+    }
+
+    public static void setKeepAlive(Context c, boolean on) {
+        prefs(c).edit().putBoolean("keep_alive", on).commit();
+    }
+
+    public static int trackSort(Context c) {
+        return prefs(c).getInt("track_sort", 0);
+    }
+
+    public static void setTrackSort(Context c, int mode) {
+        prefs(c).edit().putInt("track_sort", mode).commit();
+    }
 }

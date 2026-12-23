@@ -152,6 +152,36 @@ public class MusicLibrary {
         return out;
     }
 
+    public static final int SORT_TITLE = 0;
+    public static final int SORT_ARTIST = 1;
+    public static final int SORT_ALBUM = 2;
+    public static final int SORT_LENGTH = 3;
+
+    public static ArrayList<Track> sortedBy(ArrayList<Track> src, final int mode) {
+        ArrayList<Track> out = new ArrayList<Track>(src);
+        Collections.sort(out, new Comparator<Track>() {
+            public int compare(Track a, Track b) {
+                int r;
+                if (mode == SORT_ARTIST) {
+                    r = a.artistName().compareToIgnoreCase(b.artistName());
+                } else if (mode == SORT_ALBUM) {
+                    r = albumOf(a).compareToIgnoreCase(albumOf(b));
+                } else if (mode == SORT_LENGTH) {
+                    r = a.duration < b.duration ? -1 : (a.duration > b.duration ? 1 : 0);
+                } else {
+                    r = a.name().compareToIgnoreCase(b.name());
+                }
+                if (r == 0) r = a.name().compareToIgnoreCase(b.name());
+                return r;
+            }
+        });
+        return out;
+    }
+
+    private static String albumOf(Track t) {
+        return t.album == null ? "" : t.album;
+    }
+
     private static ArrayList<Album> albumsCached;
 
     public static synchronized ArrayList<Album> albums(Context ctx) {

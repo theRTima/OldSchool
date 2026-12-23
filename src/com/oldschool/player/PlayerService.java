@@ -33,6 +33,7 @@ public class PlayerService extends Service {
     public static final String ACTION_STOP = "com.oldschool.player.STOP";
     public static final String EXTRA_INDEX = "index";
     public static final String EXTRA_ALBUM = "album";
+    public static final String EXTRA_ALL = "all";
 
     private static final int NOTIF_ID = 1;
 
@@ -185,6 +186,8 @@ public class PlayerService extends Service {
                 String albumPath = intent.getStringExtra(EXTRA_ALBUM);
                 if (albumPath != null) {
                     playAlbum(albumPath, intent.getIntExtra(EXTRA_INDEX, 0));
+                } else if (intent.getBooleanExtra(EXTRA_ALL, false)) {
+                    playAll(intent.getIntExtra(EXTRA_INDEX, 0));
                 } else {
                     playAt(intent.getIntExtra(EXTRA_INDEX, 0));
                 }
@@ -209,6 +212,7 @@ public class PlayerService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(showLockScreen);
+        KeepAlive.stop();
         releasePlayer();
         if (audioManager != null) audioManager.abandonAudioFocus(focusListener);
         try {
@@ -254,21 +258,43 @@ public class PlayerService extends Service {
             if (albums.get(i).path.equals(albumPath)) {
                 playlist.clear();
                 playlist.addAll(albums.get(i).tracks);
-                int start = index;
-                if (Settings.shuffle(this) && playlist.size() > 1) {
-                    Track picked = (index >= 0 && index < playlist.size()) ? playlist.get(index) : null;
-                    Collections.shuffle(playlist);
-                    if (picked != null) {
-                        int pos = playlist.indexOf(picked);
-                        if (pos > 0) Collections.swap(playlist, 0, pos);
-                    }
-                    start = 0;
-                }
-                playAt(start);
+                playAt(arrange(index));
                 return;
             }
         }
         playAt(index);
+    }
+
+    public void playAll(int index) {
+        ArrayList<Track> lib = MusicLibrary.cached();
+        if (lib == null) {
+            final int i = index;
+            Bg.run(new Runnable() {
+                public void run() {
+                    MusicLibrary.get(getApplicationContext());
+                    handler.post(new Runnable() {
+                        public void run() {
+                            playAll(i);
+                        }
+                    });
+                }
+            });
+            return;
+        }
+        playlist.clear();
+        playlist.addAll(MusicLibrary.sortedBy(lib, Settings.trackSort(this)));
+        playAt(arrange(index));
+    }
+
+    private int arrange(int index) {
+        if (!Settings.shuffle(this) || playlist.size() <= 1) return index;
+        Track picked = (index >= 0 && index < playlist.size()) ? playlist.get(index) : null;
+        Collections.shuffle(playlist);
+        if (picked != null) {
+            int pos = playlist.indexOf(picked);
+            if (pos > 0) Collections.swap(playlist, 0, pos);
+        }
+        return 0;
     }
 
     public void playAt(final int i) {
@@ -369,6 +395,7 @@ public class PlayerService extends Service {
         } catch (Exception e) {
             Log.w(TAG, "start failed", e);
         }
+        if (playing && Settings.keepAlive(this)) KeepAlive.start();
         updateNotification();
         notifyState();
     }
@@ -382,6 +409,7 @@ public class PlayerService extends Service {
             }
         }
         playing = false;
+        KeepAlive.stop();
         updateNotification();
         notifyState();
     }

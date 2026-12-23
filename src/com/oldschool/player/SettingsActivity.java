@@ -53,6 +53,14 @@ public class SettingsActivity extends PlayerActivity {
             }
         });
 
+        CheckBox keepAlive = (CheckBox) findViewById(R.id.keep_alive);
+        keepAlive.setChecked(Settings.keepAlive(this));
+        keepAlive.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                Settings.setKeepAlive(SettingsActivity.this, checked);
+            }
+        });
+
         RadioGroup repeatGroup = (RadioGroup) findViewById(R.id.repeat_group);
         int rep = Settings.repeat(this);
         repeatGroup.check(rep == Settings.REPEAT_OFF ? R.id.repeat_off : rep == Settings.REPEAT_ONE ? R.id.repeat_one : R.id.repeat_all);
