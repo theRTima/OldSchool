@@ -212,6 +212,7 @@ public class PlayerService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(showLockScreen);
+        handler.removeCallbacks(widgetTick);
         KeepAlive.stop();
         releasePlayer();
         if (audioManager != null) audioManager.abandonAudioFocus(focusListener);
@@ -224,6 +225,7 @@ public class PlayerService extends Service {
         }
         if (audioManager != null) audioManager.unregisterMediaButtonEventReceiver(mediaButton);
         instance = null;
+        Widgets.updateAll(this);
         super.onDestroy();
     }
 
@@ -396,6 +398,8 @@ public class PlayerService extends Service {
             Log.w(TAG, "start failed", e);
         }
         if (playing && Settings.keepAlive(this)) KeepAlive.start();
+        handler.removeCallbacks(widgetTick);
+        if (Widgets.hasAny(this)) handler.postDelayed(widgetTick, 5000);
         updateNotification();
         notifyState();
     }
@@ -409,10 +413,19 @@ public class PlayerService extends Service {
             }
         }
         playing = false;
+        handler.removeCallbacks(widgetTick);
         KeepAlive.stop();
         updateNotification();
         notifyState();
     }
+
+    private final Runnable widgetTick = new Runnable() {
+        public void run() {
+            if (!playing) return;
+            Widgets.updateProgress(getApplicationContext());
+            handler.postDelayed(this, 5000);
+        }
+    };
 
     public void onMediaButton(int keyCode) {
         if (keyCode == KeyEvent.KEYCODE_HEADSETHOOK || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
@@ -549,6 +562,7 @@ public class PlayerService extends Service {
         n.contentIntent = pi;
         n.flags |= Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR;
         startForeground(NOTIF_ID, n);
+        Widgets.updateAll(this);
     }
 
     private PendingIntent servicePending(String action, int req) {

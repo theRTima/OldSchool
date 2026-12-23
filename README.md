@@ -22,6 +22,7 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 - settings: album view, covers per row, lock screen player on/off, shuffle album, repeat off/all/one, volume buttons track skip, keep audio output alive, rescan library
 - volume buttons: tap for a volume step, hold VOLUME_UP for the next track, hold VOLUME_DOWN for the previous one
 - headset button: play/pause; playback pauses when the headphones are unplugged
+- home screen widgets: 1x1 play/pause button, 4x1 now playing bar with prev/play/next, and a 4x2 player with cover, progress bar and controls
 
 ## Audio and battery
 

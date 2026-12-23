@@ -26,6 +26,30 @@
             </intent-filter>
         </receiver>
 
+        <receiver android:name=".WidgetToggleProvider" android:label="OldSchool: play / pause">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_toggle" />
+        </receiver>
+
+        <receiver android:name=".WidgetNowPlayingProvider" android:label="OldSchool: now playing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_now_playing" />
+        </receiver>
+
+        <receiver android:name=".WidgetPlayerProvider" android:label="OldSchool: player with cover">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_player" />
+        </receiver>
+
         <activity android:name=".AlbumActivity"
             android:label="Album"
             android:exported="true"
