@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -55,11 +57,24 @@ import com.oldschool.engine.Covers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private val AppColors = darkColorScheme(
+    primary = Color(0xFFF29B1D),
+    onPrimary = Color(0xFF1B1B1B),
+    secondary = Color(0xFFB9C4D6),
+    onSecondary = Color(0xFF1B1B1B),
+    background = Color(0xFF101318),
+    onBackground = Color(0xFFE7EAF0),
+    surface = Color(0xFF161A21),
+    onSurface = Color(0xFFE7EAF0),
+    surfaceVariant = Color(0xFF222835),
+    onSurfaceVariant = Color(0xFFB4BDCC)
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = AppColors) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     App()
                 }
@@ -146,7 +161,9 @@ fun Cover(albumId: Long, modifier: Modifier = Modifier) {
         bmp = withContext(Dispatchers.IO) { Covers.load(context, albumId, 256) }
     }
     Box(
-        modifier.background(Color(0xFF222222)),
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF222222)),
         contentAlignment = Alignment.Center
     ) {
         val b = bmp
