@@ -1,8 +1,10 @@
 package com.oldschool.engine
 
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.os.Build
 import java.io.Closeable
 
 class Decoder(path: String) : Closeable {
@@ -11,6 +13,11 @@ class Decoder(path: String) : Closeable {
     private val info = MediaCodec.BufferInfo()
     val sampleRate: Int
     val channels: Int
+
+    @Volatile
+    var encoding: Int = AudioFormat.ENCODING_PCM_16BIT
+        private set
+
     private var inputDone = false
     private var outputDone = false
     private var closed = false
@@ -37,7 +44,21 @@ class Decoder(path: String) : Closeable {
         channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
         val mime = format.getString(MediaFormat.KEY_MIME)!!
         codec = MediaCodec.createDecoderByType(mime)
-        codec.configure(format, null, null, 0)
+        var configured = false
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                val ask = MediaFormat(format)
+                ask.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
+                codec.configure(ask, null, null, 0)
+                configured = true
+            } catch (e: Exception) {
+                try {
+                    codec.reset()
+                } catch (e2: Exception) {
+                }
+            }
+        }
+        if (!configured) codec.configure(format, null, null, 0)
         codec.start()
     }
 
@@ -58,6 +79,15 @@ class Decoder(path: String) : Closeable {
                 }
             }
             val outIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                try {
+                    val outFormat = codec.outputFormat
+                    if (outFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                        encoding = outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                    }
+                } catch (e: Exception) {
+                }
+            }
             if (outIndex >= 0) {
                 val buf = codec.getOutputBuffer(outIndex)!!
                 buf.position(info.offset)

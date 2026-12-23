@@ -1,29 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:background="@drawable/widget_bg"
-    android:padding="6dp">
-
-    <ImageView
-        android:id="@+id/widget_record"
-        android:layout_width="72dp"
-        android:layout_height="72dp"
-        android:scaleType="fitCenter"
-        android:src="@mipmap/ic_launcher_foreground"
-        android:contentDescription="@string/cd_cover" />
+    android:background="@drawable/widget_disc_dark">
 
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginLeft="16dp"
+        android:layout_marginRight="26dp"
+        android:layout_marginTop="9dp"
         android:singleLine="true"
         android:ellipsize="end"
         android:gravity="center"
         android:text="@string/app_name"
-        android:textColor="@color/widget_text_dim"
-        android:textSize="11sp" />
-</LinearLayout>
+        android:textColor="#FFE7EAF0"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/widget_record"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_gravity="center_horizontal|bottom"
+        android:layout_marginBottom="24dp"
+        android:scaleType="fitCenter"
+        android:src="@mipmap/ic_launcher_foreground"
+        android:contentDescription="@string/cd_cover" />
+
+    <ImageView
+        android:id="@+id/widget_play"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="bottom|left"
+        android:layout_marginLeft="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/widget_btn_squircle_dark"
+        android:padding="7dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_play"
+        android:tint="#FFF29B1D"
+        android:contentDescription="@string/cd_play" />
+
+    <ImageView
+        android:id="@+id/widget_next"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_gravity="top|right"
+        android:layout_marginTop="7dp"
+        android:layout_marginRight="7dp"
+        android:background="@drawable/widget_btn_circle_dark"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_skip_next"
+        android:tint="#FFE7EAF0"
+        android:contentDescription="@string/cd_next" />
+</FrameLayout>

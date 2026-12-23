@@ -1,9 +1,11 @@
 package com.oldschool.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,15 +22,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oldschool.engine.Album
@@ -69,7 +77,7 @@ fun AlbumsScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp),
+                .padding(start = 12.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -79,28 +87,38 @@ fun AlbumsScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = {
+            IconButton(onClick = {
                 view = if (view == Settings.VIEW_GRID) Settings.VIEW_LIST else Settings.VIEW_GRID
                 Settings.setView(context, view)
                 cols = Settings.gridCols(context)
             }) {
-                Text(if (view == Settings.VIEW_GRID) "List" else "Grid")
+                Icon(
+                    painterResource(if (view == Settings.VIEW_GRID) R.drawable.ic_list else R.drawable.ic_grid),
+                    contentDescription = if (view == Settings.VIEW_GRID) "List view" else "Grid view"
+                )
             }
-            TextButton(onClick = onSearch) { Text("Search") }
+            IconButton(onClick = onSearch) {
+                Icon(painterResource(R.drawable.ic_search), contentDescription = "Search")
+            }
             Box {
-                TextButton(onClick = { menu = true }) { Text("Menu") }
+                IconButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Menu")
+                }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text("All tracks") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_list), null) },
                         onClick = { menu = false; onTracks() }
                     )
                     DropdownMenuItem(
                         text = { Text("Playlists") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_playlist_add), null) },
                         onClick = { menu = false; onPlaylists() }
                     )
                     if (PlayerState.queueSize > 0) {
                         DropdownMenuItem(
                             text = { Text("Clear queue (${PlayerState.queueSize})") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_queue_music), null) },
                             onClick = {
                                 menu = false
                                 PlayerService.instance?.clearQueue()
@@ -109,6 +127,7 @@ fun AlbumsScreen(
                     }
                     DropdownMenuItem(
                         text = { Text("Settings") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_tune), null) },
                         onClick = { menu = false; onSettings() }
                     )
                 }
@@ -133,6 +152,7 @@ fun AlbumsScreen(
                         Text(
                             a.artist,
                             style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -156,6 +176,7 @@ fun AlbumsScreen(
                             Text(
                                 a.artist,
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -163,6 +184,7 @@ fun AlbumsScreen(
                         Text(
                             "${a.tracks.size}",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 8.dp)
                         )
                     }
@@ -194,7 +216,7 @@ fun AlbumScreen(path: String) {
                 Row {
                     Text(a.artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (a.year.isNotEmpty()) {
-                        Text("  ${a.year}", style = MaterialTheme.typography.bodyMedium)
+                        Text("  ${a.year}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -227,17 +249,26 @@ fun TracksScreen() {
     }
     val sorted = remember(all, sort) { Library.sortedBy(all, sort) }
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "Sort: ${names.getOrElse(sort) { "Title" }}  (tap to change)",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier
+        Row(
+            Modifier
                 .fillMaxWidth()
                 .clickable {
                     sort = (sort + 1) % 4
                     Settings.setTrackSort(context, sort)
                 }
-                .padding(16.dp)
-        )
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_list),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Sort: ${names.getOrElse(sort) { "Title" }}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("tap to change", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         LazyColumn(Modifier.fillMaxSize()) {
             items(sorted, key = { it.id }) { t ->
                 QueueableTrack(
@@ -272,6 +303,7 @@ fun SearchScreen() {
                 .fillMaxWidth()
                 .padding(8.dp),
             singleLine = true,
+            leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
             label = { Text("Search title, artist, album") }
         )
         LazyColumn(Modifier.fillMaxSize()) {
@@ -301,6 +333,7 @@ private fun QueueableTrack(t: AudioFile, selected: Boolean, onClick: () -> Unit)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text("Play next") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_skip_next), null) },
                 onClick = {
                     PlayerService.command(context, PlayerService.ACTION_ENQUEUE, path = t.path, next = true)
                     open = false
@@ -308,6 +341,7 @@ private fun QueueableTrack(t: AudioFile, selected: Boolean, onClick: () -> Unit)
             )
             DropdownMenuItem(
                 text = { Text("Add to queue") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_queue_music), null) },
                 onClick = {
                     PlayerService.command(context, PlayerService.ACTION_ENQUEUE, path = t.path)
                     open = false
@@ -315,6 +349,7 @@ private fun QueueableTrack(t: AudioFile, selected: Boolean, onClick: () -> Unit)
             )
             DropdownMenuItem(
                 text = { Text("Add to playlist") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_playlist_add), null) },
                 onClick = {
                     open = false
                     pick = true
@@ -376,15 +411,26 @@ fun PlaylistsScreen(onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val items = remember { mutableStateOf(Playlists.list(context)) }
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "Playlists",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(16.dp)
-        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_playlist_add),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Playlists", style = MaterialTheme.typography.titleMedium)
+        }
         if (items.value.isEmpty()) {
             Text(
                 "Long-press a track to add it to a playlist",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
@@ -397,8 +443,19 @@ fun PlaylistsScreen(onOpen: (String) -> Unit) {
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Icon(
+                        painterResource(R.drawable.ic_album),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Text(p.name, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${p.paths.size}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "${p.paths.size}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -433,7 +490,7 @@ fun PlaylistScreen(id: String) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Text("${tracks.size}", style = MaterialTheme.typography.bodySmall)
+            Text("${tracks.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(tracks, key = { it.id }) { t ->
@@ -462,95 +519,204 @@ fun SettingsScreen() {
     var repeat by remember { mutableStateOf(Settings.repeat(context)) }
     var volSkip by remember { mutableStateOf(Settings.volumeSkip(context)) }
     var keepAlive by remember { mutableStateOf(Settings.keepAlive(context)) }
-    val repeatNames = listOf("Off", "All", "One")
+    var sort by remember { mutableStateOf(Settings.trackSort(context)) }
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(12.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        Text("Settings", style = MaterialTheme.typography.titleLarge)
-
-        SectionTitle("Album view")
-        Row {
-            RadioButton(selected = view == Settings.VIEW_LIST, onClick = {
-                view = Settings.VIEW_LIST
-                Settings.setView(context, view)
-            })
-            Text("List", Modifier.padding(top = 14.dp))
-            Spacer(Modifier.width(12.dp))
-            RadioButton(selected = view == Settings.VIEW_GRID, onClick = {
-                view = Settings.VIEW_GRID
-                Settings.setView(context, view)
-            })
-            Text("Grid", Modifier.padding(top = 14.dp))
+        Row(
+            Modifier.padding(start = 4.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Text("Settings", style = MaterialTheme.typography.titleLarge)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Covers per row")
-            Spacer(Modifier.width(12.dp))
-            for (n in 2..4) {
-                RadioButton(selected = cols == n, onClick = {
-                    cols = n
-                    Settings.setGridCols(context, n)
-                })
-                Text("$n", Modifier.padding(top = 14.dp))
+
+        Section("Appearance") {
+            ChoiceRow(R.drawable.ic_palette, "Theme", Theme.modeNames, Theme.mode) { i ->
+                Theme.mode = i
+                Settings.setTheme(context, i)
+            }
+            AccentRow()
+        }
+
+        Section("Library") {
+            ChoiceRow(R.drawable.ic_grid, "Album view", listOf("List", "Grid"), view) { v ->
+                view = v
+                Settings.setView(context, v)
+            }
+            ChoiceRow(R.drawable.ic_album, "Covers per row", listOf("2", "3", "4"), cols - 2) { i ->
+                cols = i + 2
+                Settings.setGridCols(context, cols)
+            }
+            ChoiceRow(R.drawable.ic_list, "Sort tracks by", listOf("Title", "Artist", "Album", "Length"), sort) { i ->
+                sort = i
+                Settings.setTrackSort(context, i)
             }
         }
 
-        SectionTitle("Lock screen")
-        SwitchRow("Show player on the lock screen", lock) {
-            lock = it
-            Settings.setLockScreen(context, it)
-        }
-
-        SectionTitle("Playback")
-        SwitchRow("Shuffle album", shuffle) {
-            shuffle = it
-            Settings.setShuffle(context, it)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Repeat")
-            Spacer(Modifier.width(8.dp))
-            for (m in 0..2) {
-                RadioButton(selected = repeat == m, onClick = {
-                    repeat = m
-                    Settings.setRepeat(context, m)
-                })
-                Text(repeatNames[m], Modifier.padding(top = 14.dp))
+        Section("Playback") {
+            ToggleRow(R.drawable.ic_shuffle, "Shuffle album", shuffle) {
+                shuffle = it
+                Settings.setShuffle(context, it)
+            }
+            ChoiceRow(R.drawable.ic_repeat, "Repeat", listOf("Off", "All", "One"), repeat) { i ->
+                repeat = i
+                Settings.setRepeat(context, i)
+            }
+            ToggleRow(R.drawable.ic_volume, "Volume buttons change track", volSkip) {
+                volSkip = it
+                Settings.setVolumeSkip(context, it)
+            }
+            ToggleRow(R.drawable.ic_power, "Keep audio output alive", keepAlive) {
+                keepAlive = it
+                Settings.setKeepAlive(context, it)
             }
         }
-        SwitchRow("Volume buttons change track", volSkip) {
-            volSkip = it
-            Settings.setVolumeSkip(context, it)
+
+        Section("Lock screen") {
+            ToggleRow(R.drawable.ic_lock, "Show player on the lock screen", lock) {
+                lock = it
+                Settings.setLockScreen(context, it)
+            }
         }
-        SwitchRow("Keep audio output alive (no pop between tracks)", keepAlive) {
-            keepAlive = it
-            Settings.setKeepAlive(context, it)
+
+        Text(
+            "Bit-perfect mode turns on by itself on Android 14+ when the output device accepts the track's exact format (sample rate, channels, encoding).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+        )
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), content = content)
         }
     }
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-    )
-}
-
-@Composable
-private fun SwitchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(icon: Int, title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Switch(checked = checked, onCheckedChange = onChange)
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
         Spacer(Modifier.width(12.dp))
-        Text(text)
+        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun ChoiceRow(icon: Int, title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(
+            Modifier.padding(start = 34.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEachIndexed { i, s ->
+                Chip(s, i == selected) { onSelect(i) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+    ) {
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun AccentRow() {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painterResource(R.drawable.ic_palette),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text("Accent color", style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(
+            Modifier.padding(start = 34.dp, top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Theme.accents.forEachIndexed { i, a ->
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color(a.color))
+                        .clickable {
+                            Theme.accent = i
+                            Settings.setAccent(context, i)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (Theme.accent == i) {
+                        Icon(
+                            painterResource(R.drawable.ic_check),
+                            contentDescription = "Selected",
+                            tint = Color(a.on),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -566,6 +732,13 @@ fun NowPlayingScreen() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (t == null) {
+            Icon(
+                painterResource(R.drawable.ic_album),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(64.dp)
+            )
+            Spacer(Modifier.height(12.dp))
             Text("Nothing playing")
             return
         }
@@ -577,10 +750,25 @@ fun NowPlayingScreen() {
         ) {
             Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f))
         }
-        Spacer(Modifier.height(8.dp))
-        Text(t.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(t.artist, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
+        if (PlayerState.bitPerfect) {
+            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)) {
+                Text(
+                    "Bit-perfect",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Text(t.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            t.artist,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
         Slider(
             value = (drag ?: PlayerState.position.toFloat()).coerceIn(0f, dur.toFloat()),
@@ -593,21 +781,44 @@ fun NowPlayingScreen() {
             }
         )
         Row(Modifier.fillMaxWidth()) {
-            Text(formatDuration(PlayerState.position.toLong().toInt().toLong()))
+            Text(formatDuration(PlayerState.position.toLong().toInt().toLong()), style = MaterialTheme.typography.labelSmall)
             Spacer(Modifier.weight(1f))
-            Text(formatDuration(PlayerState.duration.toLong()))
+            Text(formatDuration(PlayerState.duration.toLong()), style = MaterialTheme.typography.labelSmall)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { PlayerService.command(context, PlayerService.ACTION_PREV) }) { Text("Prev") }
-            Button(onClick = { PlayerService.command(context, PlayerService.ACTION_TOGGLE) }) {
-                Text(if (PlayerState.playing) "Pause" else "Play")
+            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_PREV) }, modifier = Modifier.size(52.dp)) {
+                Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous", modifier = Modifier.size(34.dp))
             }
-            TextButton(onClick = { PlayerService.command(context, PlayerService.ACTION_NEXT) }) { Text("Next") }
+            IconButton(
+                onClick = { PlayerService.command(context, PlayerService.ACTION_TOGGLE) },
+                modifier = Modifier
+                    .size(64.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+            ) {
+                Icon(
+                    painterResource(if (PlayerState.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = if (PlayerState.playing) "Pause" else "Play",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_NEXT) }, modifier = Modifier.size(52.dp)) {
+                Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next", modifier = Modifier.size(34.dp))
+            }
+            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_STOP) }, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_stop),
+                    contentDescription = "Stop",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
+        Spacer(Modifier.height(6.dp))
     }
 }

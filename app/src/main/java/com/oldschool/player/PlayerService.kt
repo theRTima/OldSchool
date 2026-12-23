@@ -149,6 +149,7 @@ class PlayerService : Service() {
         }
         volumeSkip = VolumeSkip(this, audioManager)
         volumeSkip?.start()
+        player.audioManager = audioManager
         player.nextProvider = { file -> nextFor(file) }
         player.listener = object : Player.Listener {
             override fun onTrackStarted(file: AudioFile, sampleRate: Int, channels: Int) {
@@ -504,6 +505,7 @@ class PlayerService : Service() {
         val t = playlist.getOrNull(index)
         val playing = player.isPlaying()
         PlayerState.update(t, playing, player.positionMs(), t?.duration?.toInt() ?: 0, queue.size)
+        PlayerState.bitPerfect = player.isBitPerfect()
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(

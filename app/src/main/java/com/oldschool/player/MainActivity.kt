@@ -29,11 +29,12 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,25 +59,14 @@ import com.oldschool.engine.Covers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val AppColors = darkColorScheme(
-    primary = Color(0xFFF29B1D),
-    onPrimary = Color(0xFF1B1B1B),
-    secondary = Color(0xFFB9C4D6),
-    onSecondary = Color(0xFF1B1B1B),
-    background = Color(0xFF101318),
-    onBackground = Color(0xFFE7EAF0),
-    surface = Color(0xFF161A21),
-    onSurface = Color(0xFFE7EAF0),
-    surfaceVariant = Color(0xFF222835),
-    onSurfaceVariant = Color(0xFFB4BDCC)
-)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Theme.mode = Settings.theme(this)
+        Theme.accent = Settings.accent(this)
         setContent {
-            MaterialTheme(colorScheme = AppColors) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(colorScheme = Theme.scheme()) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     App()
                 }
             }
@@ -235,8 +226,12 @@ fun MiniPlayer(onOpen: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            TextButton(onClick = { PlayerService.command(context, PlayerService.ACTION_TOGGLE) }) {
-                Text(if (PlayerState.playing) "II" else ">")
+            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_TOGGLE) }) {
+                Icon(
+                    painter = painterResource(if (PlayerState.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = "Play or pause",
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }

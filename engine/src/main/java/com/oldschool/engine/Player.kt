@@ -2,7 +2,10 @@ package com.oldschool.engine
 
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioMixerAttributes
 import android.media.AudioTrack
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 
@@ -16,6 +19,14 @@ class Player {
     var listener: Listener? = null
 
     var nextProvider: ((AudioFile) -> AudioFile?)? = null
+
+    @Volatile
+    var audioManager: AudioManager? = null
+
+    @Volatile
+    private var bitPerfect = false
+
+    fun isBitPerfect(): Boolean = bitPerfect
 
     private val lock = Any()
     private val handler = Handler(Looper.getMainLooper())
@@ -134,7 +145,7 @@ class Player {
         var out: AudioTrack? = null
         try {
             sampleRate = decoder.sampleRate
-            out = createTrack(decoder.sampleRate, decoder.channels)
+            out = createTrack(decoder.sampleRate, decoder.channels, decoder.encoding)
             track = out
             if (startMs > 0) decoder.seekTo(startMs)
             listener?.onTrackStarted(current, decoder.sampleRate, decoder.channels)
@@ -171,7 +182,10 @@ class Player {
                         null
                     }
                     if (nextDecoder == null) break
-                    if (nextDecoder.sampleRate != decoder.sampleRate || nextDecoder.channels != decoder.channels) {
+                    if (nextDecoder.sampleRate != decoder.sampleRate ||
+                        nextDecoder.channels != decoder.channels ||
+                        nextDecoder.encoding != decoder.encoding
+                    ) {
                         nextDecoder.close()
                         break
                     }
@@ -243,10 +257,10 @@ class Player {
         fades.clear()
     }
 
-    private fun createTrack(rate: Int, channels: Int): AudioTrack {
+    private fun createTrack(rate: Int, channels: Int, encoding: Int): AudioTrack {
         val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setEncoding(encoding)
             .setSampleRate(rate)
             .setChannelMask(mask)
             .build()
@@ -254,15 +268,37 @@ class Player {
             .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
-        val min = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT)
+        val min = AudioTrack.getMinBufferSize(rate, mask, encoding)
         val size = maxOf(min * 4, 8192)
-        return AudioTrack.Builder()
+        val builder = AudioTrack.Builder()
             .setAudioAttributes(attrs)
             .setAudioFormat(format)
             .setBufferSizeInBytes(size)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            .build()
+        bitPerfect = false
+        if (Build.VERSION.SDK_INT >= 34) tryBitPerfect(builder, attrs, rate, mask, encoding)
+        return builder.build()
+    }
+
+    private fun tryBitPerfect(builder: AudioTrack.Builder, attrs: AudioAttributes, rate: Int, mask: Int, encoding: Int) {
+        val am = audioManager ?: return
+        try {
+            for (dev in am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                val list = am.getSupportedMixerAttributes(dev) ?: continue
+                for (ma in list) {
+                    if (ma.mixerBehavior != AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT) continue
+                    val f = ma.format
+                    if (f.sampleRate == rate && f.channelMask == mask && f.encoding == encoding) {
+                        if (am.setPreferredMixerAttributes(attrs, dev, ma)) {
+                            bitPerfect = true
+                            return
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+        }
     }
 
     companion object {

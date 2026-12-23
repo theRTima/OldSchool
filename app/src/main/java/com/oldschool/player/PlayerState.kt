@@ -11,6 +11,7 @@ object PlayerState {
     var position by mutableStateOf(0)
     var duration by mutableStateOf(0)
     var queueSize by mutableStateOf(0)
+    var bitPerfect by mutableStateOf(false)
 
     fun update(t: AudioFile?, isPlaying: Boolean, pos: Int, dur: Int, q: Int) {
         track = t

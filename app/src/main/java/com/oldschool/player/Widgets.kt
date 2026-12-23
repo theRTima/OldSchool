@@ -16,7 +16,7 @@ import com.oldschool.engine.Covers
 
 object Widgets {
     private const val ART_SIZE = 192
-    private const val RECORD_SIZE = 192
+    private const val RECORD_SIZE = 256
     private const val RECORD_STEP = 15f
 
     private var artBitmap: Bitmap? = null
@@ -111,16 +111,29 @@ object Widgets {
     private fun updateRecord(ctx: Context, m: AppWidgetManager) {
         val ids = ids(m, ctx, WidgetRecordProvider::class.java)
         if (ids.isEmpty()) return
+        val light = Theme.mode == Theme.LIGHT
+        val ink = if (light) 0xFF14161A.toInt() else 0xFFE7EAF0.toInt()
         val t = PlayerState.track
         val rv = RemoteViews(ctx.packageName, R.layout.widget_record)
         rv.setTextViewText(R.id.widget_title, t?.title ?: ctx.getString(R.string.app_name))
+        rv.setTextColor(R.id.widget_title, ink)
+        rv.setInt(R.id.widget_root, "setBackgroundResource", if (light) R.drawable.widget_disc_light else R.drawable.widget_disc_dark)
+        rv.setInt(R.id.widget_play, "setBackgroundResource", if (light) R.drawable.widget_btn_squircle_light else R.drawable.widget_btn_squircle_dark)
+        rv.setInt(R.id.widget_next, "setBackgroundResource", if (light) R.drawable.widget_btn_circle_light else R.drawable.widget_btn_circle_dark)
+        rv.setImageViewResource(R.id.widget_play, if (PlayerState.playing) R.drawable.ic_pause else R.drawable.ic_play)
+        rv.setInt(R.id.widget_play, "setColorFilter", accentColor())
+        rv.setInt(R.id.widget_next, "setColorFilter", ink)
         rv.setOnClickPendingIntent(R.id.widget_record, service(ctx, PlayerService.ACTION_TOGGLE, 21))
-        rv.setOnClickPendingIntent(R.id.widget_title, openApp(ctx, 22))
+        rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 22))
+        rv.setOnClickPendingIntent(R.id.widget_next, service(ctx, PlayerService.ACTION_NEXT, 23))
+        rv.setOnClickPendingIntent(R.id.widget_title, openApp(ctx, 24))
         val circle = circleArt(ctx, t?.albumId ?: -1)
         if (circle != null) rv.setImageViewBitmap(R.id.widget_record, circle)
         if (Build.VERSION.SDK_INT >= 31) rv.setFloat(R.id.widget_record, "setRotation", recordAngle)
         for (id in ids) m.updateAppWidget(id, rv)
     }
+
+    private fun accentColor(): Int = Theme.accents.getOrElse(Theme.accent) { Theme.accents[0] }.color.toInt()
 
     private fun art(ctx: Context, albumId: Long): Bitmap? {
         if (albumId <= 0) return null
@@ -141,7 +154,13 @@ object Widgets {
         val canvas = Canvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        canvas.drawCircle(RECORD_SIZE / 2f, RECORD_SIZE / 2f, RECORD_SIZE / 2f, paint)
+        val r = RECORD_SIZE / 2f
+        canvas.drawCircle(r, r, r, paint)
+        val hole = Paint(Paint.ANTI_ALIAS_FLAG)
+        hole.color = 0xAA0E1116.toInt()
+        canvas.drawCircle(r, r, RECORD_SIZE * 0.035f, hole)
+        hole.color = 0x66FFFFFF
+        canvas.drawCircle(r, r, RECORD_SIZE * 0.018f, hole)
         recordArt = out
         recordKey = albumId
         return out

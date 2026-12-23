@@ -11,6 +11,12 @@ object Settings {
 
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    fun theme(c: Context) = prefs(c).getInt("theme", 0)
+    fun setTheme(c: Context, v: Int) = prefs(c).edit().putInt("theme", v).apply()
+
+    fun accent(c: Context) = prefs(c).getInt("accent", 0)
+    fun setAccent(c: Context, v: Int) = prefs(c).edit().putInt("accent", v).apply()
+
     fun view(c: Context) = prefs(c).getInt("view", VIEW_GRID)
     fun setView(c: Context, v: Int) = prefs(c).edit().putInt("view", v).apply()
 
