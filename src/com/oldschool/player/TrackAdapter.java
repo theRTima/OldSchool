@@ -26,6 +26,10 @@ public class TrackAdapter extends BaseAdapter {
     public Object getItem(int position) { return tracks.get(position); }
     public long getItemId(int position) { return position; }
 
+    public Track getTrack(int position) {
+        return (position >= 0 && position < tracks.size()) ? tracks.get(position) : null;
+    }
+
     public View getView(int position, View convertView, ViewGroup parent) {
         ViewHolder h;
         if (convertView == null) {

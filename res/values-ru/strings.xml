@@ -53,4 +53,13 @@
         <item quantity="many">%d альбомов</item>
         <item quantity="other">%d альбома</item>
     </plurals>
+    <string name="menu_search">Поиск</string>
+    <string name="search_hint">Поиск: название, исполнитель, альбом</string>
+    <string name="label_search">Поиск</string>
+    <string name="play_next">Играть следующим</string>
+    <string name="add_to_queue">В очередь</string>
+    <string name="queued_next">Играет следующим</string>
+    <string name="queued_end">Добавлено в очередь</string>
+    <string name="clear_queue">Очистить очередь</string>
+    <string name="queue_cleared">Очередь очищена</string>
 </resources>

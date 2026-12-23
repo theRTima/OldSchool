@@ -77,4 +77,54 @@ public class Settings {
     public static void setTrackSort(Context c, int mode) {
         prefs(c).edit().putInt("track_sort", mode).apply();
     }
+
+    public static boolean hasSession(Context c) {
+        return prefs(c).getString("session_path", null) != null;
+    }
+
+    public static String sessionPath(Context c) {
+        return prefs(c).getString("session_path", null);
+    }
+
+    public static String sessionAlbum(Context c) {
+        return prefs(c).getString("session_album", null);
+    }
+
+    public static boolean sessionAll(Context c) {
+        return prefs(c).getBoolean("session_all", false);
+    }
+
+    public static String sessionQuery(Context c) {
+        return prefs(c).getString("session_query", null);
+    }
+
+    public static int sessionIndex(Context c) {
+        return prefs(c).getInt("session_index", 0);
+    }
+
+    public static int sessionPos(Context c) {
+        return prefs(c).getInt("session_pos", 0);
+    }
+
+    public static void saveSession(Context c, String album, boolean all, String query, int index, String path, int pos) {
+        prefs(c).edit()
+                .putString("session_album", album)
+                .putBoolean("session_all", all)
+                .putString("session_query", query)
+                .putInt("session_index", index)
+                .putString("session_path", path)
+                .putInt("session_pos", pos)
+                .apply();
+    }
+
+    public static void clearSession(Context c) {
+        prefs(c).edit()
+                .remove("session_album")
+                .remove("session_all")
+                .remove("session_query")
+                .remove("session_index")
+                .remove("session_path")
+                .remove("session_pos")
+                .apply();
+    }
 }

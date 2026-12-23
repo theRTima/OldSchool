@@ -79,6 +79,13 @@ public class TestMain {
         ArrayList<Track> byLen = MusicLibrary.sortedBy(list, MusicLibrary.SORT_LENGTH);
         check("sort length", byLen.get(0).duration == 1000 && byLen.get(2).duration == 3000);
         check("sort keeps input", "Bravo".equals(list.get(0).title));
+        check("search title", MusicLibrary.search(list, "alp").size() == 1);
+        check("search artist", MusicLibrary.search(list, "zed").size() == 1);
+        check("search album", MusicLibrary.search(list, "album").size() == 3);
+        check("search empty", MusicLibrary.search(list, "  ").size() == 0);
+        check("search none", MusicLibrary.search(list, "zzz").size() == 0);
+        ArrayList<Track> found = MusicLibrary.search(list, "album");
+        check("search sorted by title", "alpha".equals(found.get(0).title));
     }
 
     private static void write(File f, byte[] data) throws Exception {

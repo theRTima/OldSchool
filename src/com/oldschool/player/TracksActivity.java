@@ -26,6 +26,7 @@ public class TracksActivity extends PlayerActivity {
         ListView list = (ListView) findViewById(R.id.list);
         adapter = new TrackAdapter(LayoutInflater.from(this));
         list.setAdapter(adapter);
+        attachQueueMenu(list, adapter);
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 Intent i = new Intent(TracksActivity.this, PlayerService.class);

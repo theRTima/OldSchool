@@ -38,6 +38,7 @@ public class AlbumActivity extends PlayerActivity {
         ListView list = (ListView) findViewById(R.id.list);
         adapter = new TrackAdapter(LayoutInflater.from(this));
         list.setAdapter(adapter);
+        attachQueueMenu(list, adapter);
         adapter.setTracks(album.tracks);
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {

@@ -14,6 +14,11 @@ English version: [README.md](README.md)
 - альбомы можно смотреть списком или сеткой с крупными обложками по 2, 3 или 4 в ряд (настройка)
 - экран альбома: треки одного альбома; нажатие на трек запускает альбом с него
 - все треки: весь список треков библиотеки; нажатие на заголовок меняет сортировку — по названию, исполнителю, альбому или длительности
+- поиск: MENU, затем «Поиск»; ввод фильтрует треки по названию, исполнителю и альбому
+- очередь: долгое нажатие на треке — «Играть следующим» или «В очередь»; треки из очереди играют
+  раньше остальных треков альбома или списка; MENU, затем «Очистить очередь» очищает её
+- восстановление: последний трек и его позиция сохраняются; при следующем запуске приложение
+  возвращает их на паузе
 - теги читаются прямо из атомов m4a как UTF-8, поэтому русские названия и исполнители видны правильно
 - играет то, что умеет Android 2.3: MP3, OGG Vorbis, WAV, AAC в M4A/MP4/3GP, AMR, MIDI
 - экран «сейчас играет»: обложка, название и исполнитель, полоса перемотки, назад/играть/вперёд
@@ -58,8 +63,9 @@ adb install -r OldSchool.apk
 ## Управление
 
 - нажатие на альбом открывает его треки; нажатие на трек запускает альбом с него
-- MENU в списке альбомов: переключение список/сетка, все треки, экран «сейчас играет», настройки
+- MENU в списке альбомов: переключение список/сетка, все треки, поиск, экран «сейчас играет», настройки
 - в списке всех треков: нажатие на заголовок меняет сортировку; нажатие на трек запускает библиотеку с него
+- долгое нажатие на треке в альбоме, в списке всех треков или в результатах поиска: «Играть следующим» / «В очередь»
 - кнопки назад / играть-пауза / вперёд на экране и в уведомлении
 - перемотка перетаскиванием полосы
 - на экране блокировки: Back возвращает к экрану блокировки
@@ -71,6 +77,12 @@ adb install -r OldSchool.apk
 
 - `src/com/oldschool/player/MainActivity.java`: список альбомов, виды «список» и «сетка»
 - `src/com/oldschool/player/AlbumActivity.java`: треки одного альбома
+- `src/com/oldschool/player/TracksActivity.java`: список всех треков с сортировкой
+- `src/com/oldschool/player/SearchActivity.java`: экран поиска
+- `src/com/oldschool/player/TrackAdapter.java`: общий адаптер списка треков
+- `src/com/oldschool/player/VolumeSkip.java`: смена трека двойным нажатием громкости при выключенном экране
+- `src/com/oldschool/player/KeepAlive.java`: необязательный тихий трек, который держит звуковой выход открытым
+- `src/com/oldschool/player/Widgets.java`: обновление виджетов
 - `src/com/oldschool/player/NowPlayingActivity.java`: экран «сейчас играет» и экран блокировки
 - `src/com/oldschool/player/PlayerService.java`: сервис с MediaPlayer, уведомление, запуск экрана блокировки
 - `src/com/oldschool/player/Settings.java`: хранение настроек
@@ -84,4 +96,4 @@ adb install -r OldSchool.apk
 - `src/com/oldschool/player/MediaButtonReceiver.java`: приём кнопок гарнитуры
 - `src/com/oldschool/player/Bg.java`: один фоновый поток для сканирования и обложек
 - `src/com/oldschool/player/Track.java`: модель трека
-- `res/layout/`: activity_main, activity_album, activity_settings, row_album, grid_album, row_track, now_playing, notif_player
+- `res/layout/`: activity_main, activity_album, activity_search, activity_settings, row_album, grid_album, row_track, now_playing, notif_player, widget_toggle, widget_now_playing, widget_player

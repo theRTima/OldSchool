@@ -14,6 +14,10 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 - album list as a list or as a grid with big covers, 2, 3 or 4 per row (Settings)
 - album screen: the tracks of one album; tap a track to play the album from it
 - all tracks: every track in the library, tap the header to sort by title, artist, album or length
+- search: MENU, then Search; type to filter tracks by title, artist or album
+- queue: long-press a track for "Play next" or "Add to queue"; queued tracks play before the rest
+  of the album or list; MENU, then Clear queue empties it
+- resume: the last track and its position are saved; opening the app again restores them paused
 - tags are read from the m4a atoms as UTF-8, so Russian titles and artists show correctly
 - plays what Android 2.3 decodes: MP3, OGG Vorbis, WAV, AAC in M4A/MP4/3GP, AMR, MIDI
 - now playing screen: album art, title and artist, seek bar, prev/play/next
@@ -56,8 +60,9 @@ adb install -r OldSchool.apk
 ## Controls
 
 - tap an album to open its tracks; tap a track to play the album from it
-- MENU on the album list: switch list/grid view, open all tracks, open now playing, open settings
+- MENU on the album list: switch list/grid view, open all tracks, open search, open now playing, open settings
 - in the all tracks list: tap the header to change the sort; tap a track to play the library from it
+- long-press a track in an album, the all tracks list or search results: Play next / Add to queue
 - prev / play-pause / next on the now playing screen and in the notification
 - drag the seek bar to seek
 - on the lock screen player: Back returns to the lock screen
@@ -69,6 +74,12 @@ adb install -r OldSchool.apk
 
 - `src/com/oldschool/player/MainActivity.java`: album list, list and grid views
 - `src/com/oldschool/player/AlbumActivity.java`: tracks of one album
+- `src/com/oldschool/player/TracksActivity.java`: all tracks list with sorting
+- `src/com/oldschool/player/SearchActivity.java`: search screen
+- `src/com/oldschool/player/TrackAdapter.java`: shared track list adapter
+- `src/com/oldschool/player/VolumeSkip.java`: screen-off volume double-press skip
+- `src/com/oldschool/player/KeepAlive.java`: optional silent track that keeps the audio output open
+- `src/com/oldschool/player/Widgets.java`: home screen widget updates
 - `src/com/oldschool/player/NowPlayingActivity.java`: now playing screen and lock screen player
 - `src/com/oldschool/player/PlayerService.java`: MediaPlayer service, notification, lock screen trigger
 - `src/com/oldschool/player/Settings.java`: settings storage
@@ -82,4 +93,4 @@ adb install -r OldSchool.apk
 - `src/com/oldschool/player/MediaButtonReceiver.java`: headset media button receiver
 - `src/com/oldschool/player/Bg.java`: one background worker for scans and art
 - `src/com/oldschool/player/Track.java`: track model
-- `res/layout/`: activity_main, activity_album, activity_settings, row_album, grid_album, row_track, now_playing, notif_player
+- `res/layout/`: activity_main, activity_album, activity_search, activity_settings, row_album, grid_album, row_track, now_playing, notif_player, widget_toggle, widget_now_playing, widget_player

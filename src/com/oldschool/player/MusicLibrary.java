@@ -178,6 +178,21 @@ public class MusicLibrary {
         return out;
     }
 
+    public static ArrayList<Track> search(ArrayList<Track> src, String query) {
+        ArrayList<Track> out = new ArrayList<Track>();
+        String q = query == null ? "" : query.trim().toLowerCase();
+        if (q.length() == 0) return out;
+        for (int i = 0; i < src.size(); i++) {
+            Track t = src.get(i);
+            if (has(t.name(), q) || has(t.artistName(), q) || has(t.album, q)) out.add(t);
+        }
+        return sortedBy(out, SORT_TITLE);
+    }
+
+    private static boolean has(String s, String q) {
+        return s != null && s.toLowerCase().indexOf(q) >= 0;
+    }
+
     private static String albumOf(Track t) {
         return t.album == null ? "" : t.album;
     }
