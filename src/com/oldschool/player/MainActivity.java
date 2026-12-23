@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
+import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -33,6 +34,7 @@ public class MainActivity extends PlayerActivity {
     private TextView empty;
     private LayoutInflater inflater;
     private int viewMode = -1;
+    private int gridCols = -1;
     private ArrayList<Album> shown;
     private boolean loading;
 
@@ -98,12 +100,27 @@ public class MainActivity extends PlayerActivity {
     }
 
     private void applyView() {
+        int cols = Settings.gridCols(this);
+        if (cols != gridCols) {
+            gridCols = cols;
+            grid.setNumColumns(cols);
+            gridAdapter.notifyDataSetChanged();
+        }
         int v = Settings.view(this);
         if (v == viewMode) return;
         viewMode = v;
         boolean g = v == Settings.VIEW_GRID;
         grid.setVisibility(g ? View.VISIBLE : View.GONE);
         list.setVisibility(g ? View.GONE : View.VISIBLE);
+    }
+
+    private int coverSize() {
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int cols = Settings.gridCols(this);
+        int spacing = (int) (2 * dm.density);
+        int cell = (dm.widthPixels - spacing * (cols - 1)) / cols;
+        int pad = (int) (4 * dm.density) * 2;
+        return Math.max(cell - pad, 16);
     }
 
     private void openAlbum(Album a) {
@@ -190,6 +207,12 @@ public class MainActivity extends PlayerActivity {
             }
             final Album a = albums.get(position);
             h.name.setText(a.name);
+            int size = coverSize();
+            ViewGroup.LayoutParams lp = h.cover.getLayoutParams();
+            if (lp.height != size) {
+                lp.height = size;
+                h.cover.setLayoutParams(lp);
+            }
             bindCover(a, h.cover);
             return convertView;
         }

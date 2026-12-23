@@ -43,7 +43,48 @@
                 android:id="@+id/view_grid"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Grid, 2 covers per row"
+                android:text="Grid"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Covers per row"
+            android:textColor="#888888"
+            android:textSize="11sp" />
+
+        <RadioGroup
+            android:id="@+id/grid_cols_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <RadioButton
+                android:id="@+id/grid_cols_2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="2"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+
+            <RadioButton
+                android:id="@+id/grid_cols_3"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="12dp"
+                android:text="3"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+
+            <RadioButton
+                android:id="@+id/grid_cols_4"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="12dp"
+                android:text="4"
                 android:textColor="#ffffff"
                 android:textSize="14sp" />
         </RadioGroup>

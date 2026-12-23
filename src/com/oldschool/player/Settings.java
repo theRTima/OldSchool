@@ -22,6 +22,14 @@ public class Settings {
         prefs(c).edit().putInt("view", v).commit();
     }
 
+    public static int gridCols(Context c) {
+        return prefs(c).getInt("grid_cols", 2);
+    }
+
+    public static void setGridCols(Context c, int n) {
+        prefs(c).edit().putInt("grid_cols", n).commit();
+    }
+
     public static boolean lockScreen(Context c) {
         return prefs(c).getBoolean("lockscreen", true);
     }

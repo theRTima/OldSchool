@@ -11,7 +11,7 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 
 - album list from `/sdcard/Music`: one entry per folder with cover, name and track count;
   the MediaStore index plus a directory walk for files the index missed
-- album list as a list or as a grid with big covers, 2 per row
+- album list as a list or as a grid with big covers, 2, 3 or 4 per row (Settings)
 - album screen: the tracks of one album; tap a track to play the album from it
 - all tracks: every track in the library, tap the header to sort by title, artist, album or length
 - tags are read from the m4a atoms as UTF-8, so Russian titles and artists show correctly
@@ -19,7 +19,7 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 - now playing screen: album art, title and artist, seek bar, prev/play/next
 - lock screen: the now playing screen opens over the keyguard with cover and controls
   when the screen wakes while a track is loaded; a notification with art and buttons while playing
-- settings: album view, lock screen player on/off, shuffle album, repeat off/all/one, volume buttons track skip, keep audio output alive, rescan library
+- settings: album view, covers per row, lock screen player on/off, shuffle album, repeat off/all/one, volume buttons track skip, keep audio output alive, rescan library
 - volume buttons: tap for a volume step, hold VOLUME_UP for the next track, hold VOLUME_DOWN for the previous one
 - headset button: play/pause; playback pauses when the headphones are unplugged
 

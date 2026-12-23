@@ -29,6 +29,16 @@ public class SettingsActivity extends PlayerActivity {
             }
         });
 
+        RadioGroup colsGroup = (RadioGroup) findViewById(R.id.grid_cols_group);
+        int cols = Settings.gridCols(this);
+        colsGroup.check(cols == 3 ? R.id.grid_cols_3 : cols == 4 ? R.id.grid_cols_4 : R.id.grid_cols_2);
+        colsGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                int n = checkedId == R.id.grid_cols_3 ? 3 : checkedId == R.id.grid_cols_4 ? 4 : 2;
+                Settings.setGridCols(SettingsActivity.this, n);
+            }
+        });
+
         CheckBox lock = (CheckBox) findViewById(R.id.lock_screen);
         lock.setChecked(Settings.lockScreen(this));
         lock.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
