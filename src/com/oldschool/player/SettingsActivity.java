@@ -93,6 +93,8 @@ public class SettingsActivity extends PlayerActivity {
     private void rescan() {
         status.setText(R.string.scanning);
         MusicLibrary.reset(this);
+        Covers.clear();
+        AlbumArt.clear();
         Bg.run(new Runnable() {
             public void run() {
                 final int albums = MusicLibrary.albums(SettingsActivity.this).size();

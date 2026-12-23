@@ -19,7 +19,7 @@ public class Settings {
     }
 
     public static void setView(Context c, int v) {
-        prefs(c).edit().putInt("view", v).commit();
+        prefs(c).edit().putInt("view", v).apply();
     }
 
     public static int gridCols(Context c) {
@@ -27,7 +27,7 @@ public class Settings {
     }
 
     public static void setGridCols(Context c, int n) {
-        prefs(c).edit().putInt("grid_cols", n).commit();
+        prefs(c).edit().putInt("grid_cols", n).apply();
     }
 
     public static boolean lockScreen(Context c) {
@@ -35,7 +35,7 @@ public class Settings {
     }
 
     public static void setLockScreen(Context c, boolean on) {
-        prefs(c).edit().putBoolean("lockscreen", on).commit();
+        prefs(c).edit().putBoolean("lockscreen", on).apply();
     }
 
     public static boolean shuffle(Context c) {
@@ -43,7 +43,7 @@ public class Settings {
     }
 
     public static void setShuffle(Context c, boolean on) {
-        prefs(c).edit().putBoolean("shuffle", on).commit();
+        prefs(c).edit().putBoolean("shuffle", on).apply();
     }
 
     public static boolean volumeSkip(Context c) {
@@ -51,7 +51,7 @@ public class Settings {
     }
 
     public static void setVolumeSkip(Context c, boolean on) {
-        prefs(c).edit().putBoolean("volume_skip", on).commit();
+        prefs(c).edit().putBoolean("volume_skip", on).apply();
     }
 
     public static int repeat(Context c) {
@@ -59,7 +59,7 @@ public class Settings {
     }
 
     public static void setRepeat(Context c, int mode) {
-        prefs(c).edit().putInt("repeat", mode).commit();
+        prefs(c).edit().putInt("repeat", mode).apply();
     }
 
     public static boolean keepAlive(Context c) {
@@ -67,7 +67,7 @@ public class Settings {
     }
 
     public static void setKeepAlive(Context c, boolean on) {
-        prefs(c).edit().putBoolean("keep_alive", on).commit();
+        prefs(c).edit().putBoolean("keep_alive", on).apply();
     }
 
     public static int trackSort(Context c) {
@@ -75,6 +75,6 @@ public class Settings {
     }
 
     public static void setTrackSort(Context c, int mode) {
-        prefs(c).edit().putInt("track_sort", mode).commit();
+        prefs(c).edit().putInt("track_sort", mode).apply();
     }
 }

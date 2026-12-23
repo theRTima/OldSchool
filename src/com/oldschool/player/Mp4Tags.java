@@ -3,6 +3,7 @@ package com.oldschool.player;
 import java.io.RandomAccessFile;
 
 public class Mp4Tags {
+    private static final int BUF_SIZE = 4096;
     public String title;
     public String artist;
     public String album;
@@ -164,7 +165,7 @@ public class Mp4Tags {
 
     private static class Buf {
         private final RandomAccessFile f;
-        private final byte[] buf = new byte[4096];
+        private final byte[] buf = new byte[BUF_SIZE];
         private long start;
         private int idx;
         private int end;

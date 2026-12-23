@@ -15,7 +15,6 @@ import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.PowerManager;
-import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.widget.RemoteViews;
@@ -36,6 +35,17 @@ public class PlayerService extends Service {
     public static final String EXTRA_ALL = "all";
 
     private static final int NOTIF_ID = 1;
+
+    private static final int LOCK_DELAY_MS = 400;
+    private static final long DOUBLE_CLICK_MS = 700;
+    private static final int WIDGET_TICK_MS = 5000;
+    private static final int RESTART_MS = 3000;
+    private static final int FADE_IN_STEPS = 6;
+    private static final int FADE_IN_STEP_MS = 30;
+    private static final int FADE_OUT_STEPS = 5;
+    private static final int FADE_OUT_STEP_MS = 60;
+    private static final int FADE_OUT_LEAD_MS = 300;
+    private static final int MIN_FADE_DURATION_MS = 1200;
 
     private static PlayerService instance;
 
@@ -75,6 +85,7 @@ public class PlayerService extends Service {
     private final Handler handler = new Handler();
 
     private ComponentName mediaButton;
+    private VolumeSkip volumeSkip;
 
     private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
         public void onReceive(Context context, Intent intent) {
@@ -85,70 +96,9 @@ public class PlayerService extends Service {
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
-                volumeClickDir = 0;
+                if (volumeSkip != null) volumeSkip.reset();
                 handler.removeCallbacks(showLockScreen);
-                handler.postDelayed(showLockScreen, 400);
-            }
-        }
-    };
-
-    private static final String ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION";
-    private static final String EXTRA_VOLUME_STREAM = "android.media.EXTRA_VOLUME_STREAM_TYPE";
-    private static final String EXTRA_VOLUME_VALUE = "android.media.EXTRA_VOLUME_STREAM_VALUE";
-    private static final String EXTRA_VOLUME_PREV = "android.media.EXTRA_PREV_VOLUME_STREAM_VALUE";
-
-    private long volumeClickTime;
-    private int volumeClickDir;
-    private int volumeBefore;
-    private int ignoreVolumeValue = -1;
-
-    private final BroadcastReceiver volumeReceiver = new BroadcastReceiver() {
-        public void onReceive(Context context, Intent intent) {
-            if (ignoreVolumeValue >= 0) {
-                int v = intent.getIntExtra(EXTRA_VOLUME_VALUE, -1);
-                int expected = ignoreVolumeValue;
-                ignoreVolumeValue = -1;
-                if (v == expected) return;
-            }
-            if (!Settings.volumeSkip(PlayerService.this)) return;
-            if (!playing) return;
-            if (intent.getIntExtra(EXTRA_VOLUME_STREAM, -1) != AudioManager.STREAM_MUSIC) return;
-            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-            if (pm != null && pm.isScreenOn()) return;
-            int value = intent.getIntExtra(EXTRA_VOLUME_VALUE, -1);
-            int prev = intent.getIntExtra(EXTRA_VOLUME_PREV, -1);
-            if (value < 0 || prev < 0) return;
-            int dir;
-            if (value > prev) {
-                dir = 1;
-            } else if (value < prev) {
-                dir = -1;
-            } else if (value >= audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) {
-                dir = 1;
-            } else if (value == 0) {
-                dir = -1;
-            } else {
-                return;
-            }
-            long now = SystemClock.uptimeMillis();
-            if (volumeClickDir == dir && now - volumeClickTime <= 700) {
-                int restore = volumeBefore;
-                volumeClickDir = 0;
-                volumeClickTime = 0;
-                if (dir > 0) next();
-                else prevTrack();
-                if (restore >= 0) {
-                    ignoreVolumeValue = restore;
-                    try {
-                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, restore, 0);
-                    } catch (Exception e) {
-                        ignoreVolumeValue = -1;
-                    }
-                }
-            } else {
-                volumeClickDir = dir;
-                volumeClickTime = now;
-                volumeBefore = prev;
+                handler.postDelayed(showLockScreen, LOCK_DELAY_MS);
             }
         }
     };
@@ -175,7 +125,8 @@ public class PlayerService extends Service {
         mediaButton = new ComponentName(this, MediaButtonReceiver.class);
         registerReceiver(screenReceiver, new IntentFilter(Intent.ACTION_SCREEN_ON));
         registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
-        registerReceiver(volumeReceiver, new IntentFilter(ACTION_VOLUME_CHANGED));
+        volumeSkip = new VolumeSkip(this, audioManager);
+        volumeSkip.start();
     }
 
     @Override
@@ -219,7 +170,7 @@ public class PlayerService extends Service {
         try {
             unregisterReceiver(screenReceiver);
             unregisterReceiver(noisyReceiver);
-            unregisterReceiver(volumeReceiver);
+            if (volumeSkip != null) volumeSkip.stop();
         } catch (Exception e) {
 
         }
@@ -253,9 +204,21 @@ public class PlayerService extends Service {
         return t != null ? (int) t.duration : 0;
     }
 
-    public void playAlbum(String albumPath, int index) {
+    public void playAlbum(final String albumPath, final int index) {
         ArrayList<Album> albums = MusicLibrary.albumsCached();
-        if (albums == null) albums = MusicLibrary.albums(this);
+        if (albums == null) {
+            Bg.run(new Runnable() {
+                public void run() {
+                    MusicLibrary.albums(getApplicationContext());
+                    handler.post(new Runnable() {
+                        public void run() {
+                            playAlbum(albumPath, index);
+                        }
+                    });
+                }
+            });
+            return;
+        }
         for (int i = 0; i < albums.size(); i++) {
             if (albums.get(i).path.equals(albumPath)) {
                 playlist.clear();
@@ -399,7 +362,7 @@ public class PlayerService extends Service {
         }
         if (playing && Settings.keepAlive(this)) KeepAlive.start();
         handler.removeCallbacks(widgetTick);
-        if (Widgets.hasAny(this)) handler.postDelayed(widgetTick, 5000);
+        if (Widgets.hasAny(this)) handler.postDelayed(widgetTick, WIDGET_TICK_MS);
         updateNotification();
         notifyState();
     }
@@ -423,7 +386,7 @@ public class PlayerService extends Service {
         public void run() {
             if (!playing) return;
             Widgets.updateProgress(getApplicationContext());
-            handler.postDelayed(this, 5000);
+            handler.postDelayed(this, WIDGET_TICK_MS);
         }
     };
 
@@ -456,7 +419,7 @@ public class PlayerService extends Service {
 
     public void prev() {
         if (playlist.isEmpty()) return;
-        if (getPosition() > 3000) {
+        if (getPosition() > RESTART_MS) {
             seekTo(0);
         } else {
             playAt((index - 1 + playlist.size()) % playlist.size());
@@ -479,7 +442,7 @@ public class PlayerService extends Service {
     }
 
     private void fadeIn(final MediaPlayer mp) {
-        fade(mp, 0f, 1f, 6, 30);
+        fade(mp, 0f, 1f, FADE_IN_STEPS, FADE_IN_STEP_MS);
     }
 
     private void fade(final MediaPlayer mp, final float from, final float to, int steps, int stepMs) {
@@ -504,13 +467,13 @@ public class PlayerService extends Service {
         } catch (Exception e) {
             return;
         }
-        if (d < 1200) return;
+        if (d < MIN_FADE_DURATION_MS) return;
         handler.postDelayed(new Runnable() {
             public void run() {
                 if (player != mp || !playing) return;
-                fade(mp, 1f, 0f, 5, 60);
+                fade(mp, 1f, 0f, FADE_OUT_STEPS, FADE_OUT_STEP_MS);
             }
-        }, d - 300);
+        }, d - FADE_OUT_LEAD_MS);
     }
 
     public void stop() {

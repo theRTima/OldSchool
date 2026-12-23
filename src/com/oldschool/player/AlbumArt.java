@@ -38,7 +38,7 @@ public class AlbumArt {
 
     public static Bitmap get(Context ctx, Track t) {
         if (t == null) return null;
-        String key = t.album != null ? t.album : t.path;
+        String key = key(t);
         synchronized (cache) {
             Bitmap b = cache.get(key);
             if (b != null) return b;
@@ -55,9 +55,18 @@ public class AlbumArt {
         return b;
     }
 
+    public static void clear() {
+        synchronized (cache) {
+            cache.clear();
+            missing.clear();
+            thumbKey = null;
+            thumb = null;
+        }
+    }
+
     public static Bitmap peek(Track t) {
         if (t == null) return null;
-        String key = t.album != null ? t.album : t.path;
+        String key = key(t);
         synchronized (cache) {
             return cache.get(key);
         }
@@ -68,7 +77,7 @@ public class AlbumArt {
 
     public static Bitmap thumb(Track t, int size) {
         if (t == null) return null;
-        String key = t.album != null ? t.album : t.path;
+        String key = key(t);
         synchronized (cache) {
             if (thumb != null && key.equals(thumbKey)) return thumb;
         }
@@ -80,6 +89,11 @@ public class AlbumArt {
             thumb = b;
         }
         return b;
+    }
+
+    private static String key(Track t) {
+        int slash = t.path.lastIndexOf('/');
+        return slash > 0 ? t.path.substring(0, slash) : t.path;
     }
 
     private static Bitmap load(Context ctx, Track t) {

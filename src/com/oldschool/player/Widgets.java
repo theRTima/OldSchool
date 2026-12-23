@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.widget.RemoteViews;
 
 public class Widgets {
+    private static final int ART_SIZE = 96;
     private static Bitmap artBitmap;
     private static String artKey;
 
@@ -101,7 +102,7 @@ public class Widgets {
         if (src == null) return null;
         if (artBitmap != null && key.equals(artKey)) return artBitmap;
         try {
-            artBitmap = Bitmap.createScaledBitmap(src, 96, 96, true);
+            artBitmap = Bitmap.createScaledBitmap(src, ART_SIZE, ART_SIZE, true);
             artKey = key;
         } catch (Exception e) {
             return null;

@@ -30,6 +30,15 @@ public class Covers {
         return b.getRowBytes() * b.getHeight();
     }
 
+    public static void clear() {
+        synchronized (cache) {
+            cache.clear();
+            bytes = 0;
+            tried.clear();
+            missing.clear();
+        }
+    }
+
     public static Bitmap peek(Album a) {
         if (a == null) return null;
         synchronized (cache) {

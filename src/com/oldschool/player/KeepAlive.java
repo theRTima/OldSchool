@@ -5,20 +5,24 @@ import android.media.AudioManager;
 import android.media.AudioTrack;
 
 public class KeepAlive {
+    private static final int RATE = 44100;
+    private static final int MIN_BUFFER = 4096;
+    private static final int JOIN_MS = 200;
+
     private static volatile boolean running;
+    private static Thread thread;
 
     public static synchronized void start() {
         if (running) return;
         running = true;
-        Thread t = new Thread(new Runnable() {
+        thread = new Thread(new Runnable() {
             public void run() {
                 AudioTrack track = null;
                 try {
-                    int rate = 44100;
-                    int min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_CONFIGURATION_STEREO, AudioFormat.ENCODING_PCM_16BIT);
-                    int size = Math.max(min, 4096);
-                    track = new AudioTrack(AudioManager.STREAM_MUSIC, rate,
-                            AudioFormat.CHANNEL_CONFIGURATION_STEREO, AudioFormat.ENCODING_PCM_16BIT,
+                    int min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
+                    int size = Math.max(min, MIN_BUFFER);
+                    track = new AudioTrack(AudioManager.STREAM_MUSIC, RATE,
+                            AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT,
                             size, AudioTrack.MODE_STREAM);
                     byte[] silence = new byte[1024];
                     track.play();
@@ -35,10 +39,17 @@ public class KeepAlive {
                 }
             }
         });
-        t.start();
+        thread.start();
     }
 
     public static void stop() {
         running = false;
+        Thread t = thread;
+        if (t != null && t != Thread.currentThread()) {
+            try {
+                t.join(JOIN_MS);
+            } catch (InterruptedException e) {
+            }
+        }
     }
 }

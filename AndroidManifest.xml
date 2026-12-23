@@ -18,7 +18,7 @@
             </intent-filter>
         </activity>
 
-        <service android:name=".PlayerService" android:exported="true" />
+        <service android:name=".PlayerService" android:exported="false" />
 
         <receiver android:name=".MediaButtonReceiver">
             <intent-filter>
@@ -52,7 +52,7 @@
 
         <activity android:name=".AlbumActivity"
             android:label="@string/label_album"
-            android:exported="true"
+            android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar" />
 
@@ -63,7 +63,7 @@
 
         <activity android:name=".TracksActivity"
             android:label="@string/label_tracks"
-            android:exported="true"
+            android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar" />
 
