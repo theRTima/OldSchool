@@ -113,6 +113,7 @@ class PlayerService : Service() {
             if (player.isPlaying()) {
                 publish()
                 ticks++
+                Widgets.rotateRecord(this@PlayerService)
                 if (ticks % 10 == 0) Widgets.updateProgress(this@PlayerService)
                 handler.postDelayed(this, TICK_MS)
             }
@@ -144,6 +145,7 @@ class PlayerService : Service() {
         }
         volumeSkip = VolumeSkip(this, audioManager)
         volumeSkip?.start()
+        player.nextProvider = { file -> nextFor(file) }
         player.listener = object : Player.Listener {
             override fun onTrackStarted(file: AudioFile, sampleRate: Int, channels: Int) {
                 handler.post { onStarted(file) }
@@ -253,7 +255,28 @@ class PlayerService : Service() {
         }
     }
 
+    private fun nextFor(file: AudioFile): AudioFile? {
+        if (queue.isNotEmpty()) {
+            val t = queue.removeAt(0)
+            PlayerState.queueSize = queue.size
+            val i = playlist.indexOfFirst { it.path == file.path }
+            val at = if (i >= 0) i + 1 else playlist.size
+            playlist.add(minOf(at, playlist.size), t)
+            return t
+        }
+        if (playlist.isEmpty()) return null
+        val i = playlist.indexOfFirst { it.path == file.path }
+        if (i < 0) return null
+        return when (Settings.repeat(this)) {
+            Settings.REPEAT_ONE -> file
+            Settings.REPEAT_OFF -> if (i < playlist.size - 1) playlist[i + 1] else null
+            else -> playlist[(i + 1) % playlist.size]
+        }
+    }
+
     private fun onStarted(file: AudioFile) {
+        val found = playlist.indexOfFirst { it.path == file.path }
+        if (found >= 0) index = found
         keepAliveIfNeeded()
         acquireWakeLock()
         updateSession(file)
@@ -278,20 +301,13 @@ class PlayerService : Service() {
     }
 
     private fun onEnded(file: AudioFile) {
-        if (queue.isNotEmpty()) {
-            val t = queue.removeAt(0)
-            if (index + 1 <= playlist.size) playlist.add(index + 1, t) else playlist.add(t)
-            playAt(index + 1)
-            return
-        }
-        when (Settings.repeat(this)) {
-            Settings.REPEAT_ONE -> playAt(index)
-            Settings.REPEAT_OFF -> if (index >= playlist.size - 1) {
-                pause()
-            } else {
-                playAt(index + 1)
-            }
-            else -> if (playlist.isNotEmpty()) playAt((index + 1) % playlist.size)
+        val i = playlist.indexOfFirst { it.path == file.path }
+        if (i >= 0 && i < playlist.size - 1) {
+            playAt(i + 1)
+        } else if (i >= 0 && Settings.repeat(this) != Settings.REPEAT_OFF && playlist.isNotEmpty()) {
+            playAt(0)
+        } else {
+            pause()
         }
     }
 

@@ -5,55 +5,48 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/widget_bg"
-    android:padding="6dp">
+    android:paddingLeft="12dp"
+    android:paddingRight="6dp">
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/widget_title"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:text="@string/app_name"
+        android:textColor="@color/widget_text"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/widget_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:text="@string/app_name"
-            android:textColor="#ffffff"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/widget_artist"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:textColor="#999999"
-            android:textSize="10sp" />
-    </LinearLayout>
-
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_prev"
-        android:contentDescription="@string/cd_prev"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:background="#00000000"
-        android:src="@android:drawable/ic_media_previous" />
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@android:drawable/ic_media_previous"
+        android:tint="@color/widget_text_dim"
+        android:contentDescription="@string/cd_prev" />
 
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_play"
-        android:contentDescription="@string/cd_play"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:background="#00000000"
-        android:src="@android:drawable/ic_media_play" />
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:padding="5dp"
+        android:scaleType="fitCenter"
+        android:src="@android:drawable/ic_media_play"
+        android:tint="@color/widget_accent"
+        android:contentDescription="@string/cd_play" />
 
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_next"
-        android:contentDescription="@string/cd_next"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
-        android:background="#00000000"
-        android:src="@android:drawable/ic_media_next" />
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@android:drawable/ic_media_next"
+        android:tint="@color/widget_text_dim"
+        android:contentDescription="@string/cd_next" />
 </LinearLayout>

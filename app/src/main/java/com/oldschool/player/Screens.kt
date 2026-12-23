@@ -70,7 +70,20 @@ fun AlbumsScreen(
                 .padding(start = 12.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Albums (${albums.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(
+                "Albums (${albums.size})",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = {
+                view = if (view == Settings.VIEW_GRID) Settings.VIEW_LIST else Settings.VIEW_GRID
+                Settings.setView(context, view)
+                cols = Settings.gridCols(context)
+            }) {
+                Text(if (view == Settings.VIEW_GRID) "List" else "Grid")
+            }
             TextButton(onClick = onSearch) { Text("Search") }
             Box {
                 TextButton(onClick = { menu = true }) { Text("Menu") }
@@ -78,15 +91,6 @@ fun AlbumsScreen(
                     DropdownMenuItem(
                         text = { Text("All tracks") },
                         onClick = { menu = false; onTracks() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (view == Settings.VIEW_GRID) "List view" else "Grid view") },
-                        onClick = {
-                            menu = false
-                            view = if (view == Settings.VIEW_GRID) Settings.VIEW_LIST else Settings.VIEW_GRID
-                            Settings.setView(context, view)
-                            cols = Settings.gridCols(context)
-                        }
                     )
                     DropdownMenuItem(
                         text = { Text("Settings") },

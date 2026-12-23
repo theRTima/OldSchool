@@ -6,23 +6,51 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Shader
+import android.os.Build
 import android.widget.RemoteViews
 import com.oldschool.engine.Covers
 
 object Widgets {
     private const val ART_SIZE = 192
+    private const val RECORD_SIZE = 192
+    private const val RECORD_STEP = 15f
+
     private var artBitmap: Bitmap? = null
     private var artKey: Long = -1
+    private var recordArt: Bitmap? = null
+    private var recordKey: Long = -1
+    private var recordAngle = 0f
 
     fun updateAll(ctx: Context) {
         val m = AppWidgetManager.getInstance(ctx)
         updateToggle(ctx, m)
         updateNowPlaying(ctx, m)
         updatePlayer(ctx, m)
+        updateRecord(ctx, m)
     }
 
     fun updateProgress(ctx: Context) {
         updatePlayer(ctx, AppWidgetManager.getInstance(ctx))
+    }
+
+    fun rotateRecord(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val m = AppWidgetManager.getInstance(ctx)
+        val ids = ids(m, ctx, WidgetRecordProvider::class.java)
+        if (ids.isEmpty()) return
+        recordAngle = (recordAngle + RECORD_STEP) % 360f
+        val pv = RemoteViews(ctx.packageName, R.layout.widget_record)
+        pv.setFloat(R.id.widget_record, "setRotation", recordAngle)
+        for (id in ids) {
+            try {
+                m.partiallyUpdateAppWidget(id, pv)
+            } catch (e: Exception) {
+            }
+        }
     }
 
     private fun ids(m: AppWidgetManager, ctx: Context, cls: Class<*>): IntArray =
@@ -46,7 +74,6 @@ object Widgets {
         val t = PlayerState.track
         val rv = RemoteViews(ctx.packageName, R.layout.widget_now_playing)
         rv.setTextViewText(R.id.widget_title, t?.title ?: ctx.getString(R.string.app_name))
-        rv.setTextViewText(R.id.widget_artist, t?.artist ?: ctx.getString(R.string.widget_idle))
         rv.setImageViewResource(
             R.id.widget_play,
             if (PlayerState.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
@@ -54,6 +81,7 @@ object Widgets {
         rv.setOnClickPendingIntent(R.id.widget_prev, service(ctx, PlayerService.ACTION_PREV, 11))
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 12))
         rv.setOnClickPendingIntent(R.id.widget_next, service(ctx, PlayerService.ACTION_NEXT, 13))
+        rv.setOnClickPendingIntent(R.id.widget_title, openApp(ctx, 14))
         for (id in ids) m.updateAppWidget(id, rv)
     }
 
@@ -74,10 +102,23 @@ object Widgets {
         rv.setOnClickPendingIntent(R.id.widget_art, openApp(ctx, 19))
         val art = art(ctx, t?.albumId ?: -1)
         if (art != null) rv.setImageViewBitmap(R.id.widget_art, art)
-        else rv.setImageViewResource(R.id.widget_art, R.mipmap.ic_launcher)
         val dur = PlayerState.duration
         if (dur > 0) rv.setProgressBar(R.id.widget_progress, dur, PlayerState.position.coerceIn(0, dur), false)
         else rv.setProgressBar(R.id.widget_progress, 1, 0, false)
+        for (id in ids) m.updateAppWidget(id, rv)
+    }
+
+    private fun updateRecord(ctx: Context, m: AppWidgetManager) {
+        val ids = ids(m, ctx, WidgetRecordProvider::class.java)
+        if (ids.isEmpty()) return
+        val t = PlayerState.track
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_record)
+        rv.setTextViewText(R.id.widget_title, t?.title ?: ctx.getString(R.string.app_name))
+        rv.setOnClickPendingIntent(R.id.widget_record, service(ctx, PlayerService.ACTION_TOGGLE, 21))
+        rv.setOnClickPendingIntent(R.id.widget_title, openApp(ctx, 22))
+        val circle = circleArt(ctx, t?.albumId ?: -1)
+        if (circle != null) rv.setImageViewBitmap(R.id.widget_record, circle)
+        if (Build.VERSION.SDK_INT >= 31) rv.setFloat(R.id.widget_record, "setRotation", recordAngle)
         for (id in ids) m.updateAppWidget(id, rv)
     }
 
@@ -88,6 +129,22 @@ object Widgets {
         artBitmap = b
         artKey = albumId
         return b
+    }
+
+    private fun circleArt(ctx: Context, albumId: Long): Bitmap? {
+        if (albumId <= 0) return null
+        if (recordArt != null && albumId == recordKey) return recordArt
+        val src = Covers.load(ctx, albumId, RECORD_SIZE * 2) ?: return null
+        val side = minOf(src.width, src.height)
+        val square = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+        val out = Bitmap.createBitmap(RECORD_SIZE, RECORD_SIZE, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        canvas.drawCircle(RECORD_SIZE / 2f, RECORD_SIZE / 2f, RECORD_SIZE / 2f, paint)
+        recordArt = out
+        recordKey = albumId
+        return out
     }
 
     private fun service(ctx: Context, action: String, req: Int): PendingIntent =

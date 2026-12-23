@@ -33,3 +33,13 @@ class WidgetPlayerProvider : AppWidgetProvider() {
         Widgets.updateAll(context!!)
     }
 }
+
+class WidgetRecordProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager?, appWidgetIds: IntArray?) {
+        Widgets.updateAll(context)
+    }
+
+    override fun onEnabled(context: Context?) {
+        Widgets.updateAll(context!!)
+    }
+}

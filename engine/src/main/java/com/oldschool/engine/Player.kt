@@ -15,6 +15,8 @@ class Player {
 
     var listener: Listener? = null
 
+    var nextProvider: ((AudioFile) -> AudioFile?)? = null
+
     private val lock = Any()
     private val handler = Handler(Looper.getMainLooper())
     private val fades = ArrayList<Runnable>()
@@ -126,16 +128,16 @@ class Player {
         playing = false
     }
 
-    private fun runTrack(file: AudioFile) {
-        var decoder: Decoder? = null
+    private fun runTrack(first: AudioFile) {
+        var current = first
+        var decoder: Decoder = Decoder(current.path)
         var out: AudioTrack? = null
         try {
-            decoder = Decoder(file.path)
             sampleRate = decoder.sampleRate
             out = createTrack(decoder.sampleRate, decoder.channels)
             track = out
             if (startMs > 0) decoder.seekTo(startMs)
-            listener?.onTrackStarted(file, decoder.sampleRate, decoder.channels)
+            listener?.onTrackStarted(current, decoder.sampleRate, decoder.channels)
             try {
                 out.setVolume(if (startPaused) 1f else 0f)
             } catch (e: Exception) {
@@ -144,7 +146,6 @@ class Player {
                 out.play()
                 playing = true
                 fade(out, 0f, 1f, FADE_IN_STEPS, FADE_IN_STEP_MS)
-                scheduleFadeOut(out, file.duration)
             }
             val buf = ByteArray(CHUNK)
             while (!stopRequested) {
@@ -158,7 +159,29 @@ class Player {
                     out.play()
                 }
                 val n = decoder.read(buf)
-                if (n < 0) break
+                if (n < 0) {
+                    val next = nextProvider?.invoke(current)
+                    if (next == null || stopRequested) {
+                        if (!stopRequested) fadeOutAndWait(out)
+                        break
+                    }
+                    val nextDecoder = try {
+                        Decoder(next.path)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (nextDecoder == null) break
+                    if (nextDecoder.sampleRate != decoder.sampleRate || nextDecoder.channels != decoder.channels) {
+                        nextDecoder.close()
+                        break
+                    }
+                    decoder.close()
+                    decoder = nextDecoder
+                    current = next
+                    basePosMs = 0
+                    listener?.onTrackStarted(current, decoder.sampleRate, decoder.channels)
+                    continue
+                }
                 if (n == 0) continue
                 var off = 0
                 while (off < n && !stopRequested && seekRequest < 0) {
@@ -168,7 +191,7 @@ class Player {
                 }
             }
         } catch (e: Exception) {
-            if (!stopRequested) listener?.onError(file, e.message ?: e.toString())
+            if (!stopRequested) listener?.onError(current, e.message ?: e.toString())
         } finally {
             cancelFades()
             if (track === out) track = null
@@ -182,9 +205,20 @@ class Player {
                 } catch (e: Exception) {
                 }
             }
-            decoder?.close()
+            try {
+                decoder.close()
+            } catch (e: Exception) {
+            }
             playing = false
-            if (!stopRequested) listener?.onTrackEnded(file)
+            if (!stopRequested) listener?.onTrackEnded(current)
+        }
+    }
+
+    private fun fadeOutAndWait(out: AudioTrack) {
+        fade(out, 1f, 0f, FADE_OUT_STEPS, FADE_OUT_STEP_MS)
+        try {
+            Thread.sleep((FADE_OUT_STEPS * FADE_OUT_STEP_MS + 40).toLong())
+        } catch (e: InterruptedException) {
         }
     }
 
@@ -202,15 +236,6 @@ class Player {
             fades.add(r)
             handler.postDelayed(r, (i * stepMs).toLong())
         }
-    }
-
-    private fun scheduleFadeOut(out: AudioTrack, durationMs: Long) {
-        if (durationMs < MIN_FADE_DURATION_MS) return
-        val r = Runnable {
-            if (playing) fade(out, 1f, 0f, FADE_OUT_STEPS, FADE_OUT_STEP_MS)
-        }
-        fades.add(r)
-        handler.postDelayed(r, durationMs - FADE_OUT_LEAD_MS)
     }
 
     private fun cancelFades() {
@@ -244,9 +269,7 @@ class Player {
         private const val CHUNK = 256 * 1024
         private const val FADE_IN_STEPS = 6
         private const val FADE_IN_STEP_MS = 30
-        private const val FADE_OUT_STEPS = 5
-        private const val FADE_OUT_STEP_MS = 60
-        private const val FADE_OUT_LEAD_MS = 300
-        private const val MIN_FADE_DURATION_MS = 1200L
+        private const val FADE_OUT_STEPS = 3
+        private const val FADE_OUT_STEP_MS = 40
     }
 }

@@ -9,4 +9,5 @@
     <string name="widget_toggle_label">OldSchool: play / pause</string>
     <string name="widget_now_playing_label">OldSchool: now playing</string>
     <string name="widget_player_label">OldSchool: player with cover</string>
+    <string name="widget_record_label">OldSchool: spinning record</string>
 </resources>

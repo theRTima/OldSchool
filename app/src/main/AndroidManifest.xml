@@ -51,5 +51,13 @@
             <meta-data android:name="android.appwidget.provider"
                 android:resource="@xml/widget_player" />
         </receiver>
+
+        <receiver android:name=".WidgetRecordProvider" android:exported="true" android:label="@string/widget_record_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_record" />
+        </receiver>
     </application>
 </manifest>
