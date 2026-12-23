@@ -20,7 +20,7 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
 - Session restore: the last track and position come back paused on the next app start.
 - Home screen widgets: 1×1 play/pause, 4×1 now playing, 4×2 player with cover and progress.
 - Fades at track edges so switching tracks does not pop; optional keep-alive silent stream.
-- Same launcher icon as the old app.
+- Adaptive launcher icon (background, foreground, monochrome for themed icons) with the old artwork.
 
 Engine: `MediaExtractor` + `MediaCodec` decode loop, output through `AudioTrack` opened at the
 source sample rate in low-latency mode.

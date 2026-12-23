@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -413,8 +414,15 @@ fun NowPlayingScreen() {
             Text("Nothing playing")
             return
         }
-        Cover(t.albumId, Modifier.fillMaxWidth().aspectRatio(1f))
-        Spacer(Modifier.height(16.dp))
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f))
+        }
+        Spacer(Modifier.height(8.dp))
         Text(t.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(t.artist, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))

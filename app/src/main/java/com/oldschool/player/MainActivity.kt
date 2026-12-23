@@ -21,9 +21,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +95,7 @@ fun App() {
         if (!granted) launcher.launch(audioPermission())
     }
     if (!granted) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("OldSchool needs access to your music")
                 Spacer(Modifier.height(12.dp))
@@ -109,7 +111,7 @@ fun App() {
             PlayerService.command(context, PlayerService.ACTION_RESTORE)
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
         Box(Modifier.weight(1f)) {
             when (val s = stack.last()) {
                 Screen.Albums -> AlbumsScreen(
