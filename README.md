@@ -34,6 +34,10 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
   `AudioTrack.getRoutedDevice()` and updated when the route changes. Controls are icon buttons
   throughout.
 - Volume buttons: hold to skip; double press with the screen off (option).
+- USB DAC: when a USB audio device is connected, Now Playing shows a small DAC panel with the
+  DAC's hardware volume (UAC Feature Unit volume through USB control transfers, dB readout) and
+  the phone media volume; the media session is switched to remote volume so the volume keys
+  move the DAC volume instead of the stream. Without a DAC the panel is hidden.
 - Settings: card sections with icons — Appearance (theme: Dark / Black / Light, six accent
   colours), Library (album view, covers per row, track sort), Playback (shuffle, repeat, volume
   buttons, keep alive), Lock screen.
