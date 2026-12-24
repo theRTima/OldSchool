@@ -1379,6 +1379,7 @@ private fun DacPanel() {
                     Slider(
                         value = Dac.fraction(),
                         onValueChange = { Dac.setFraction(context, it) },
+                        onValueChangeFinished = { PlayerService.syncDacVolume() },
                         modifier = Modifier.weight(1f)
                     )
                     Text(

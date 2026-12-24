@@ -44,6 +44,14 @@ class PlayerService : Service() {
 
         fun spectrum(): FloatArray = instance?.player?.spectrum() ?: FloatArray(64)
 
+        fun syncDacVolume() {
+            val svc = instance ?: return
+            val vp = svc.remoteVolume ?: return
+            val steps = Dac.steps()
+            if (steps <= 0) return
+            vp.setCurrentVolume((Dac.fraction() * steps).roundToInt().coerceIn(0, steps))
+        }
+
         const val ACTION_PLAY = "com.oldschool.player.PLAY"
         const val ACTION_TOGGLE = "com.oldschool.player.TOGGLE"
         const val ACTION_NEXT = "com.oldschool.player.NEXT"
@@ -146,6 +154,7 @@ class PlayerService : Service() {
     private var focusRequest: AudioFocusRequest? = null
     private var remoteVolume: VolumeProviderCompat? = null
     private var usbReceiver: BroadcastReceiver? = null
+    private var usbGain = false
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -628,10 +637,23 @@ class PlayerService : Service() {
         Settings.saveSession(this, srcAlbum, srcAll, srcQuery, srcPlaylist, index, t.path, player.positionMs())
     }
 
+    private fun usbRouteActive(): Boolean {
+        if (!Dac.present || !Dac.supported || Dac.steps() <= 0) return false
+        val t = PlayerState.outputType
+        if (t == AudioDeviceInfo.TYPE_USB_DEVICE || t == AudioDeviceInfo.TYPE_USB_HEADSET) return true
+        if (PlayerState.track != null && t > 0) return false
+        return try {
+            audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                it.type == AudioDeviceInfo.TYPE_USB_DEVICE || it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     private fun updateVolumeControl() {
-        val usb = Dac.present && Dac.supported && Dac.steps() > 0 &&
-            (PlayerState.outputType == AudioDeviceInfo.TYPE_USB_DEVICE ||
-                PlayerState.outputType == AudioDeviceInfo.TYPE_USB_HEADSET)
+        val usb = usbRouteActive()
+        usbGain = usb
         val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         if (usb) {
             if (prefs.getInt("pre_dac_stream_vol", -1) < 0) {
@@ -718,6 +740,7 @@ class PlayerService : Service() {
         PlayerState.bitPerfect = player.isBitPerfect()
         PlayerState.outputType = player.outputType
         PlayerState.outputName = player.outputName
+        if (usbRouteActive() != usbGain) updateVolumeControl()
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(
