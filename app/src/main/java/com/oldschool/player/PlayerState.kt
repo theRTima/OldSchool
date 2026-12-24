@@ -16,6 +16,7 @@ object PlayerState {
     var outputType by mutableStateOf(-1)
     var outputName by mutableStateOf("")
     var bits by mutableStateOf(0)
+    var gain by mutableStateOf(100)
 
     fun update(t: AudioFile?, isPlaying: Boolean, pos: Int, dur: Int, q: Int) {
         track = t

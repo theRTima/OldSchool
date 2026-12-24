@@ -32,6 +32,22 @@ class Player {
     var outputType: Int = -1
 
     @Volatile
+    var gain: Float = 1f
+        private set
+
+    fun setGain(g: Float) {
+        val v = g.coerceIn(0f, 1f)
+        gain = v
+        val t = track
+        if (t != null) {
+            try {
+                t.setVolume(v)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    @Volatile
     var visualizerEnabled = false
 
     private val bands = FloatArray(Spectrum.BANDS)
@@ -210,13 +226,13 @@ class Player {
             if (startMs > 0) firstDecoder.seekTo(startMs)
             listener?.onTrackStarted(current, firstDecoder.sampleRate, firstDecoder.channels)
             try {
-                out.setVolume(if (startPaused) 1f else 0f)
+                out.setVolume(if (startPaused) gain else 0f)
             } catch (e: Exception) {
             }
             if (!startPaused) {
                 out.play()
                 playing = true
-                fade(out, 0f, 1f, FADE_IN_STEPS, FADE_IN_STEP_MS)
+                fade(out, 0f, gain, FADE_IN_STEPS, FADE_IN_STEP_MS)
             }
             bindRouting(out)
             val buf = ByteArray(CHUNK)
@@ -300,7 +316,7 @@ class Player {
     }
 
     private fun fadeOutAndWait(out: AudioTrack) {
-        fade(out, 1f, 0f, FADE_OUT_STEPS, FADE_OUT_STEP_MS)
+        fade(out, gain, 0f, FADE_OUT_STEPS, FADE_OUT_STEP_MS)
         try {
             Thread.sleep((FADE_OUT_STEPS * FADE_OUT_STEP_MS + 40).toLong())
         } catch (e: InterruptedException) {

@@ -8,6 +8,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1108,11 +1115,12 @@ fun NowPlayingScreen() {
     }
     var drag by remember { mutableStateOf<Float?>(null) }
     val coverTint = rememberTrackTint(t)
+    LaunchedEffect(Unit) { Dac.refresh(context) }
     MaterialTheme(colorScheme = coverTint?.let { Theme.coverScheme(it) } ?: Theme.scheme()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -1203,10 +1211,6 @@ fun NowPlayingScreen() {
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
-        if (Dac.present) {
-            Spacer(Modifier.height(12.dp))
-            DacPanel()
-        }
         Spacer(Modifier.height(10.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
         Slider(
@@ -1251,6 +1255,10 @@ fun NowPlayingScreen() {
             }
         }
         Spacer(Modifier.height(6.dp))
+    }
+    if (Dac.present) {
+        GainSlider(Modifier.align(Alignment.CenterEnd).padding(end = 2.dp))
+    }
     }
     }
 }
@@ -1343,87 +1351,71 @@ fun trackInfo(t: AudioFile): String {
 }
 
 @Composable
-private fun DacPanel() {
-    if (!Dac.present) return
-    val context = LocalContext.current
-    val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-    if (am == null) return
-    var phone by remember { mutableStateOf(am.getStreamVolume(AudioManager.STREAM_MUSIC)) }
-    val phoneMax = remember { am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    LaunchedEffect(Unit) { Dac.refresh(context, context as? android.app.Activity) }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth()
+private fun GainSlider(modifier: Modifier = Modifier) {
+    val gain = PlayerState.gain.coerceIn(0, 100)
+    val primary = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val red = Color(0xFFE53935)
+    val frac = gain / 100f
+    var heightPx by remember { mutableStateOf(1) }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f))
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painterResource(R.drawable.ic_volume),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "DAC · ${Dac.name}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (Dac.supported) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("DAC", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(42.dp))
-                    Slider(
-                        value = Dac.fraction(),
-                        onValueChange = { Dac.setFraction(context, it) },
-                        onValueChangeFinished = { PlayerService.syncDacVolume() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        Dac.db(),
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(62.dp)
-                    )
+        Text(
+            "Gain",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "$gain",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (gain >= 100) red else MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .width(36.dp)
+                .height(230.dp)
+                .onSizeChanged { heightPx = it.height.coerceAtLeast(1) }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { change, _ ->
+                        change.consume()
+                        setGainFromY(change.position.y, heightPx)
+                    }
                 }
-                Text(
-                    "Phone stream pinned to full volume — the DAC is the only gain",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                Text(
-                    "DAC volume is not remote controllable",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Phone", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(42.dp))
-                    Slider(
-                        value = phone.toFloat(),
-                        valueRange = 0f..phoneMax.toFloat(),
-                        onValueChange = { v ->
-                            phone = v.roundToInt().coerceIn(0, phoneMax)
-                            try {
-                                am.setStreamVolume(AudioManager.STREAM_MUSIC, phone, 0)
-                            } catch (e: Exception) {
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        "${phone * 100 / phoneMax}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(62.dp)
-                    )
+                .pointerInput(Unit) {
+                    detectTapGestures { pos -> setGainFromY(pos.y, heightPx) }
                 }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val trackW = 10.dp.toPx()
+                val x = (w - trackW) / 2f
+                val radius = CornerRadius(trackW / 2f, trackW / 2f)
+                drawRoundRect(trackColor, topLeft = Offset(x, 0f), size = Size(trackW, h), cornerRadius = radius)
+                val fillH = h * frac
+                if (fillH > 0f) {
+                    val fillColor = lerp(primary, red, frac)
+                    drawRoundRect(fillColor, topLeft = Offset(x, h - fillH), size = Size(trackW, fillH), cornerRadius = radius)
+                }
+                val knobY = (h - fillH).coerceIn(0f, h)
+                val knobColor = if (gain >= 100) red else Color.White
+                drawCircle(knobColor, radius = 9.dp.toPx(), center = Offset(w / 2f, knobY))
             }
         }
     }
+}
+
+private fun setGainFromY(y: Float, heightPx: Int) {
+    val frac = 1f - (y / heightPx.toFloat()).coerceIn(0f, 1f)
+    PlayerService.setGain((frac * 100f).roundToInt())
 }
 
 @Composable

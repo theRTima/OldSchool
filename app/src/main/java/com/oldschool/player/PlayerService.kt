@@ -44,13 +44,19 @@ class PlayerService : Service() {
 
         fun spectrum(): FloatArray = instance?.player?.spectrum() ?: FloatArray(64)
 
-        fun syncDacVolume() {
+        fun setGain(percent: Int) {
             val svc = instance ?: return
-            val vp = svc.remoteVolume ?: return
-            val steps = Dac.steps()
-            if (steps <= 0) return
-            vp.setCurrentVolume((Dac.fraction() * steps).roundToInt().coerceIn(0, steps))
+            svc.applyGain(percent)
+            svc.remoteVolume?.setCurrentVolume((percent.coerceIn(0, 100) * GAIN_STEPS / 100f).roundToInt().coerceIn(0, GAIN_STEPS))
         }
+
+        fun adjustGain(direction: Int) {
+            val svc = instance ?: return
+            val step = (PlayerState.gain * GAIN_STEPS / 100f).roundToInt() + direction
+            svc.applyGainStep(step)
+        }
+
+        const val GAIN_STEPS = 25
 
         const val ACTION_PLAY = "com.oldschool.player.PLAY"
         const val ACTION_TOGGLE = "com.oldschool.player.TOGGLE"
@@ -638,7 +644,7 @@ class PlayerService : Service() {
     }
 
     private fun usbRouteActive(): Boolean {
-        if (!Dac.present || !Dac.supported || Dac.steps() <= 0) return false
+        if (!Dac.present) return false
         val t = PlayerState.outputType
         if (t == AudioDeviceInfo.TYPE_USB_DEVICE || t == AudioDeviceInfo.TYPE_USB_HEADSET) return true
         if (PlayerState.track != null && t > 0) return false
@@ -666,36 +672,44 @@ class PlayerService : Service() {
                 }
             } catch (e: Exception) {
             }
-            val steps = Dac.steps()
-            val current = (Dac.fraction() * steps).roundToInt().coerceIn(0, steps)
+            val gain = prefs.getInt("dac_gain", 100).coerceIn(0, 100)
+            val current = (gain * GAIN_STEPS / 100f).roundToInt().coerceIn(0, GAIN_STEPS)
             val vp = object : VolumeProviderCompat(
-                VolumeProviderCompat.VOLUME_CONTROL_ABSOLUTE, steps, current
+                VolumeProviderCompat.VOLUME_CONTROL_ABSOLUTE, GAIN_STEPS, current
             ) {
                 override fun onSetVolumeTo(volume: Int) {
-                    applyDacStep(volume)
+                    applyGainStep(volume)
                 }
 
                 override fun onAdjustVolume(direction: Int) {
-                    applyDacStep(currentVolume + direction)
+                    applyGainStep(currentVolume + direction)
                 }
             }
             remoteVolume = vp
             session.setPlaybackToRemote(vp)
+            applyGain(gain)
         } else {
             if (remoteVolume != null) {
                 remoteVolume = null
                 session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
             }
-            if (!Dac.present || !Dac.supported) restoreStreamVolume(prefs)
+            player.setGain(1f)
+            PlayerState.gain = 100
+            restoreStreamVolume(prefs)
         }
     }
 
-    private fun applyDacStep(target: Int) {
-        val steps = Dac.steps()
-        if (steps <= 0) return
-        val v = target.coerceIn(0, steps)
-        Dac.setFraction(this, v.toFloat() / steps)
+    private fun applyGainStep(step: Int) {
+        val v = step.coerceIn(0, GAIN_STEPS)
+        applyGain((v * 100f / GAIN_STEPS).roundToInt())
         remoteVolume?.setCurrentVolume(v)
+    }
+
+    private fun applyGain(percent: Int) {
+        val p = percent.coerceIn(0, 100)
+        PlayerState.gain = p
+        player.setGain(p / 100f)
+        getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("dac_gain", p).apply()
     }
 
     private fun restoreStreamVolume(prefs: SharedPreferences) {
