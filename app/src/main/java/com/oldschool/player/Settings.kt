@@ -55,6 +55,9 @@ object Settings {
     fun gridCols(c: Context) = prefs(c).getInt("grid_cols", 2)
     fun setGridCols(c: Context, n: Int) = prefs(c).edit().putInt("grid_cols", n).apply()
 
+    fun serverView(c: Context) = prefs(c).getInt("server_view", VIEW_GRID)
+    fun setServerView(c: Context, v: Int) = prefs(c).edit().putInt("server_view", v).apply()
+
     fun lockScreen(c: Context) = prefs(c).getBoolean("lockscreen", true)
     fun setLockScreen(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lockscreen", on).apply()
 

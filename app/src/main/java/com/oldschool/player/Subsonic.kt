@@ -62,7 +62,8 @@ data class RemoteTrack(
     val durationMs: Long,
     val suffix: String,
     val size: Long,
-    val bitRate: Int
+    val bitRate: Int,
+    val coverId: String = ""
 )
 
 private fun js(o: JSONObject, key: String): String {
@@ -150,7 +151,39 @@ class Subsonic(val server: Server) {
                     o.optLong("duration") * 1000L,
                     js(o, "suffix"),
                     o.optLong("size"),
-                    o.optInt("bitRate")
+                    o.optInt("bitRate"),
+                    js(o, "coverArt")
+                )
+            )
+        }
+        return out
+    }
+
+    fun search(query: String): List<RemoteTrack> {
+        val r = call(
+            "search3",
+            listOf(
+                "query" to query,
+                "songCount" to "40",
+                "albumCount" to "0",
+                "artistCount" to "0"
+            )
+        )
+        val arr = r.optJSONObject("searchResult3")?.optJSONArray("song") ?: return emptyList()
+        val out = ArrayList<RemoteTrack>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            out.add(
+                RemoteTrack(
+                    js(o, "id"),
+                    js(o, "title"),
+                    js(o, "album"),
+                    js(o, "artist"),
+                    o.optLong("duration") * 1000L,
+                    js(o, "suffix"),
+                    o.optLong("size"),
+                    o.optInt("bitRate"),
+                    js(o, "coverArt")
                 )
             )
         }
@@ -181,7 +214,10 @@ class Subsonic(val server: Server) {
                     sampleRate = 0,
                     bits = 0,
                     mime = t.suffix,
-                    cover = if (album.coverId.isNotEmpty()) coverUrl(album.coverId, 1024) else ""
+                    cover = run {
+                        val cid = t.coverId.ifEmpty { album.coverId }
+                        if (cid.isNotEmpty()) coverUrl(cid, 1024) else ""
+                    }
                 )
             )
         }

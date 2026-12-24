@@ -163,6 +163,11 @@ class MpdClient(val host: String, val port: Int = 6600) : Closeable {
         command("command_list_begin", "clear", "add ${quote(uri)}", "play", "command_list_end")
     }
 
+    @Synchronized
+    fun searchSongs(query: String): List<MpdEntry> {
+        return parseEntries(command("search any " + quote(query)))
+    }
+
     fun list(dir: String?): List<MpdEntry> {
         val lines = if (dir.isNullOrEmpty()) command("lsinfo") else command("lsinfo ${quote(dir)}")
         return parseEntries(lines)

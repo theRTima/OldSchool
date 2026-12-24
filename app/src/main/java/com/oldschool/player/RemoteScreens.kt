@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -342,9 +346,11 @@ private fun RemoteAlbums(
     onOpen: (RemoteAlbum) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val albums = SubsonicSession.albums
     var error by remember { mutableStateOf("") }
     var reload by remember { mutableStateOf(0) }
+    var view by remember { mutableStateOf(Settings.serverView(context)) }
     LaunchedEffect(server, reload) {
         if (SubsonicSession.albums == null) {
             try {
@@ -373,6 +379,15 @@ private fun RemoteAlbums(
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = {
+                view = if (view == Settings.VIEW_GRID) Settings.VIEW_LIST else Settings.VIEW_GRID
+                Settings.setServerView(context, view)
+            }) {
+                Icon(
+                    painterResource(if (view == Settings.VIEW_GRID) R.drawable.ic_list else R.drawable.ic_grid),
+                    contentDescription = if (view == Settings.VIEW_GRID) "List view" else "Grid view"
+                )
+            }
+            IconButton(onClick = {
                 SubsonicSession.albums = null
                 error = ""
                 reload++
@@ -388,28 +403,32 @@ private fun RemoteAlbums(
         if (error.isNotEmpty()) {
             Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
         }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(list) { a ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(a) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (a.coverId.isNotEmpty()) {
-                        RemoteCover(client.coverUrl(a.coverId, 256), Modifier.size(56.dp))
-                    } else {
-                        Box(
-                            Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+        if (view == Settings.VIEW_GRID) {
+            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize()) {
+                gridItems(list, key = { it.id }) { a ->
+                    Column(
+                        Modifier
+                            .padding(6.dp)
+                            .clickable { onOpen(a) }
+                    ) {
+                        if (a.coverId.isNotEmpty()) {
+                            RemoteCover(client.coverUrl(a.coverId, 384), Modifier.fillMaxWidth().aspectRatio(1f))
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                            )
+                        }
+                        Text(
+                            a.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             a.artist,
                             style = MaterialTheme.typography.labelSmall,
@@ -417,6 +436,40 @@ private fun RemoteAlbums(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(list) { a ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpen(a) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (a.coverId.isNotEmpty()) {
+                            RemoteCover(client.coverUrl(a.coverId, 256), Modifier.size(56.dp))
+                        } else {
+                            Box(
+                                Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                a.artist,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -628,6 +681,7 @@ private fun MpdTab() {
     var found by remember { mutableStateOf<List<FoundServer>?>(null) }
     var history by remember { mutableStateOf(ConnectionHistory.all(context).filter { it.kind == "mpd" }) }
     var dragVol by remember { mutableStateOf<Float?>(null) }
+    var view by remember { mutableStateOf(Settings.serverView(context)) }
     val scope = rememberCoroutineScope()
     val connected = MpdSession.connected
     val status = MpdSession.status
@@ -790,6 +844,8 @@ private fun MpdTab() {
         while (MpdSession.connected) {
             try {
                 withContext(Dispatchers.IO) { MpdSession.refresh() }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 MpdSession.error = "Connection lost"
                 MpdSession.disconnect()
@@ -838,6 +894,15 @@ private fun MpdTab() {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
+                )
+            }
+            IconButton(onClick = {
+                view = if (view == Settings.VIEW_GRID) Settings.VIEW_LIST else Settings.VIEW_GRID
+                Settings.setServerView(context, view)
+            }) {
+                Icon(
+                    painterResource(if (view == Settings.VIEW_GRID) R.drawable.ic_list else R.drawable.ic_grid),
+                    contentDescription = if (view == Settings.VIEW_GRID) "List view" else "Grid view"
                 )
             }
             IconButton(onClick = {
@@ -945,46 +1010,100 @@ private fun MpdTab() {
                 Text("..", style = MaterialTheme.typography.bodyMedium)
             }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(MpdSession.entries) { e ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (e.isDir) {
-                                openDir(e.path)
-                            } else {
-                                run { MpdSession.client?.playUri(e.path) }
+        if (view == Settings.VIEW_GRID) {
+            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize()) {
+                gridItems(MpdSession.entries, key = { it.path }) { e ->
+                    Column(
+                        Modifier
+                            .padding(6.dp)
+                            .clickable {
+                                if (e.isDir) {
+                                    openDir(e.path)
+                                } else {
+                                    run { MpdSession.client?.playUri(e.path) }
+                                }
+                            }
+                    ) {
+                        if (e.isDir) {
+                            MpdCover(e.path, true, Modifier.fillMaxWidth().aspectRatio(1f))
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_album),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(28.dp)
+                                )
                             }
                         }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (e.isDir) {
-                        MpdCover(e.path, true, Modifier.size(44.dp))
-                    } else {
-                        Icon(
-                            painterResource(R.drawable.ic_album),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                        Text(
+                            e.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
+                        if (!e.isDir && e.artist.isNotEmpty()) {
+                            Text(
+                                e.artist,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!e.isDir) {
-                            val sub = listOf(e.artist, if (e.time > 0) formatDuration(e.time * 1000L) else "")
-                                .filter { it.isNotEmpty() }
-                                .joinToString("  ·  ")
-                            if (sub.isNotEmpty()) {
-                                Text(
-                                    sub,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                }
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(MpdSession.entries) { e ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (e.isDir) {
+                                    openDir(e.path)
+                                } else {
+                                    run { MpdSession.client?.playUri(e.path) }
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (e.isDir) {
+                            MpdCover(e.path, true, Modifier.size(44.dp))
+                        } else {
+                            Icon(
+                                painterResource(R.drawable.ic_album),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (!e.isDir) {
+                                val sub = listOf(e.artist, if (e.time > 0) formatDuration(e.time * 1000L) else "")
+                                    .filter { it.isNotEmpty() }
+                                    .joinToString("  ·  ")
+                                if (sub.isNotEmpty()) {
+                                    Text(
+                                        sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

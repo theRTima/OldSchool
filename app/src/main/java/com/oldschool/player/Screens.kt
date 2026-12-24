@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,8 +49,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,7 +77,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.oldschool.engine.Covers
 import com.oldschool.engine.Spectrum
 
@@ -365,15 +371,67 @@ private fun TracksContent() {
     }
 }
 
+private data class RemoteGroup(
+    val kind: String,
+    val label: String,
+    val files: List<AudioFile> = emptyList(),
+    val mpdEntries: List<MpdEntry> = emptyList()
+)
+
+private fun searchServers(context: Context, query: String): List<RemoteGroup> {
+    val out = ArrayList<RemoteGroup>()
+    for (srv in Servers.all(context)) {
+        try {
+            val client = Subsonic(srv)
+            val songs = client.search(query)
+            if (songs.isNotEmpty()) {
+                val files = client.audioFiles(RemoteAlbum("search", "", "", ""), songs)
+                out.add(RemoteGroup("subsonic", "Subsonic · " + srv.name.ifEmpty { srv.url }, files = files))
+            }
+        } catch (e: Exception) {
+        }
+    }
+    val mpd = MpdSession.client
+    if (MpdSession.connected && mpd != null) {
+        try {
+            val found = mpd.searchSongs(query)
+            if (found.isNotEmpty()) {
+                out.add(RemoteGroup("mpd", "MPD · " + MpdSession.host, mpdEntries = found))
+            }
+        } catch (e: Exception) {
+        }
+    }
+    return out
+}
+
 @Composable
 fun SearchScreen() {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var all by remember { mutableStateOf<List<AudioFile>>(emptyList()) }
+    var remote by remember { mutableStateOf<List<RemoteGroup>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         all = withContext(Dispatchers.IO) { Library.tracks(context) }
     }
     val results = remember(all, query) { Library.search(all, query) }
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2) {
+            remote = emptyList()
+            searching = false
+            return@LaunchedEffect
+        }
+        searching = true
+        delay(450)
+        try {
+            remote = withContext(Dispatchers.IO) { searchServers(context, q) }
+        } catch (e: Exception) {
+            remote = emptyList()
+        }
+        searching = false
+    }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             value = query,
@@ -386,17 +444,102 @@ fun SearchScreen() {
             label = { Text("Search title, artist, album") }
         )
         LazyColumn(Modifier.fillMaxSize()) {
-            items(results, key = { it.id }) { t ->
-                QueueableTrack(
-                    t = t,
-                    selected = PlayerState.track?.id == t.id,
-                    onClick = {
-                        PlayerService.command(
-                            context, PlayerService.ACTION_PLAY,
-                            index = results.indexOf(t), query = query
-                        )
+            if (results.isNotEmpty()) {
+                item {
+                    Text(
+                        "Local · ${results.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
+                    )
+                }
+                items(results, key = { "l" + it.id }) { t ->
+                    QueueableTrack(
+                        t = t,
+                        selected = PlayerState.track?.id == t.id,
+                        onClick = {
+                            PlayerService.command(
+                                context, PlayerService.ACTION_PLAY,
+                                index = results.indexOf(t), query = query
+                            )
+                        }
+                    )
+                }
+            }
+            for (g in remote) {
+                val count = if (g.kind == "mpd") g.mpdEntries.size else g.files.size
+                item(key = "h" + g.kind + g.label) {
+                    Text(
+                        g.label + " · " + count,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp)
+                    )
+                }
+                if (g.kind == "mpd") {
+                    items(g.mpdEntries.size, key = { "m" + g.mpdEntries[it].path }) { i ->
+                        val e = g.mpdEntries[i]
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            try {
+                                                MpdSession.client?.playUri(e.path)
+                                            } catch (ex: Exception) {
+                                            }
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(e.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val sub = listOf(e.artist, e.album).filter { it.isNotEmpty() }.joinToString("  ·  ")
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    sub,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
-                )
+                } else {
+                    items(g.files.size, key = { "s" + g.files[it].path }) { i ->
+                        val f = g.files[i]
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { PlayerService.playRemote(context, g.files, i) }
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(f.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val sub = listOf(f.artist, f.album).filter { it.isNotEmpty() }.joinToString("  ·  ")
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    sub,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (searching) {
+                item {
+                    Text(
+                        "Searching servers…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
             }
         }
     }
@@ -601,6 +744,19 @@ fun SettingsScreen() {
     var sort by remember { mutableStateOf(Settings.trackSort(context)) }
     var folders by remember { mutableStateOf(Settings.folders(context)) }
     var bar by remember { mutableStateOf(Settings.topBar(context)) }
+    var barRowPx by remember { mutableStateOf(0) }
+    var dragAcc by remember { mutableStateOf(0f) }
+    fun moveBar(key: String, dir: Int) {
+        val i = bar.indexOf(key)
+        val j = i + dir
+        if (i < 0 || j < 0 || j >= bar.size) return
+        val list = bar.toMutableList()
+        val t = list[i]
+        list[i] = list[j]
+        list[j] = t
+        bar = list
+        Settings.setTopBar(context, bar)
+    }
     var coverTheme by remember { mutableStateOf(Settings.coverTheme(context)) }
     var rescan by remember { mutableStateOf(0) }
     var counts by remember { mutableStateOf("") }
@@ -655,39 +811,41 @@ fun SettingsScreen() {
 
         Section("Top bar") {
             for (key in bar) {
-                val label = barInfo(key).second
-                TopBarRow(
-                    key = key,
-                    shown = true,
-                    canUp = bar.indexOf(key) > 0,
-                    canDown = bar.indexOf(key) < bar.size - 1,
-                    onUp = {
-                        val i = bar.indexOf(key)
-                        if (i > 0) {
-                            val list = bar.toMutableList()
-                            val t = list[i]
-                            list[i] = list[i - 1]
-                            list[i - 1] = t
-                            bar = list
+                key(key) {
+                    TopBarRow(
+                        key = key,
+                        shown = true,
+                        canUp = bar.indexOf(key) > 0,
+                        canDown = bar.indexOf(key) < bar.size - 1,
+                        onUp = { moveBar(key, -1) },
+                        onDown = { moveBar(key, 1) },
+                        onToggle = {
+                            bar = bar - key
                             Settings.setTopBar(context, bar)
+                        },
+                        onMeasured = { barRowPx = it },
+                        dragModifier = Modifier.pointerInput(key) {
+                            detectDragGestures(
+                                onDragStart = { dragAcc = 0f },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragAcc += amount.y
+                                    val step = barRowPx.coerceAtLeast(1).toFloat()
+                                    while (dragAcc >= step && bar.indexOf(key) in 0 until bar.size - 1) {
+                                        dragAcc -= step
+                                        moveBar(key, 1)
+                                    }
+                                    while (dragAcc <= -step && bar.indexOf(key) > 0) {
+                                        dragAcc += step
+                                        moveBar(key, -1)
+                                    }
+                                },
+                                onDragEnd = { dragAcc = 0f },
+                                onDragCancel = { dragAcc = 0f }
+                            )
                         }
-                    },
-                    onDown = {
-                        val i = bar.indexOf(key)
-                        if (i >= 0 && i < bar.size - 1) {
-                            val list = bar.toMutableList()
-                            val t = list[i]
-                            list[i] = list[i + 1]
-                            list[i + 1] = t
-                            bar = list
-                            Settings.setTopBar(context, bar)
-                        }
-                    },
-                    onToggle = {
-                        bar = bar - key
-                        Settings.setTopBar(context, bar)
-                    }
-                )
+                    )
+                }
             }
             for (key in Settings.barDefault) {
                 if (key in bar) continue
@@ -1287,12 +1445,15 @@ private fun TopBarRow(
     canDown: Boolean,
     onUp: () -> Unit,
     onDown: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    dragModifier: Modifier = Modifier,
+    onMeasured: ((Int) -> Unit)? = null
 ) {
     val info = barInfo(key)
     Row(
         Modifier
             .fillMaxWidth()
+            .then(if (onMeasured != null) Modifier.onGloballyPositioned { onMeasured(it.size.height) } else Modifier)
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1305,6 +1466,17 @@ private fun TopBarRow(
         Spacer(Modifier.width(12.dp))
         Text(info.second, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (shown) {
+            Box(
+                dragModifier.size(34.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_more_vert),
+                    contentDescription = "Drag ${info.second}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(36.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = "Move ${info.second} up", modifier = Modifier.size(18.dp))
             }
