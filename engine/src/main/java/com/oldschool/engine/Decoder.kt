@@ -8,8 +8,9 @@ import android.os.Build
 import java.io.Closeable
 
 class Decoder(path: String) : Closeable {
-    private val extractor = MediaExtractor()
-    private val codec: MediaCodec
+    private var extractor: MediaExtractor? = null
+    private var codec: MediaCodec? = null
+    private val dsf: DsfDecoder?
     private val info = MediaCodec.BufferInfo()
     val sampleRate: Int
     val channels: Int
@@ -23,69 +24,96 @@ class Decoder(path: String) : Closeable {
     private var closed = false
 
     init {
-        if (path.startsWith("http://") || path.startsWith("https://")) {
-            extractor.setDataSource(HttpSource(path))
+        val http = path.startsWith("http://") || path.startsWith("https://")
+        val dsfDecoder: DsfDecoder?
+        var ex: MediaExtractor? = null
+        if (http) {
+            val source = HttpSource(path)
+            dsfDecoder = Dsf.openHttp(source)
+            if (dsfDecoder == null) {
+                ex = MediaExtractor()
+                extractor = ex
+                ex.setDataSource(source)
+            }
         } else {
-            extractor.setDataSource(path)
-        }
-        var index = -1
-        var format: MediaFormat? = null
-        for (i in 0 until extractor.trackCount) {
-            val f = extractor.getTrackFormat(i)
-            val mime = f.getString(MediaFormat.KEY_MIME)
-            if (mime != null && mime.startsWith("audio/")) {
-                index = i
-                format = f
-                break
+            dsfDecoder = Dsf.openLocal(path)
+            if (dsfDecoder == null) {
+                ex = MediaExtractor()
+                extractor = ex
+                ex.setDataSource(path)
             }
         }
-        if (index < 0 || format == null) {
-            extractor.release()
-            throw IllegalStateException("No audio track in $path")
-        }
-        extractor.selectTrack(index)
-        sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-        channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-        val mime = format.getString(MediaFormat.KEY_MIME)!!
-        codec = MediaCodec.createDecoderByType(mime)
-        var configured = false
-        if (Build.VERSION.SDK_INT >= 28) {
-            try {
-                val ask = MediaFormat(format)
-                ask.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
-                codec.configure(ask, null, null, 0)
-                configured = true
-            } catch (e: Exception) {
-                try {
-                    codec.reset()
-                } catch (e2: Exception) {
+        dsf = dsfDecoder
+        if (dsfDecoder != null) {
+            sampleRate = dsfDecoder.sampleRate
+            channels = dsfDecoder.channels
+            encoding = AudioFormat.ENCODING_PCM_16BIT
+        } else {
+            val ext = ex!!
+            var index = -1
+            var format: MediaFormat? = null
+            for (i in 0 until ext.trackCount) {
+                val f = ext.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME)
+                if (mime != null && mime.startsWith("audio/")) {
+                    index = i
+                    format = f
+                    break
                 }
             }
-        }
-        if (!configured) codec.configure(format, null, null, 0)
-        codec.start()
-    }
-
-    fun read(out: ByteArray): Int {
-        while (!outputDone) {
-            if (!inputDone) {
-                val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)
-                if (inIndex >= 0) {
-                    val buf = codec.getInputBuffer(inIndex)!!
-                    val size = extractor.readSampleData(buf, 0)
-                    if (size < 0) {
-                        codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        inputDone = true
-                    } else {
-                        codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
-                        extractor.advance()
+            if (index < 0 || format == null) {
+                ext.release()
+                throw IllegalStateException("No audio track in $path")
+            }
+            ext.selectTrack(index)
+            sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            val c = MediaCodec.createDecoderByType(mime)
+            var configured = false
+            if (Build.VERSION.SDK_INT >= 28) {
+                try {
+                    val ask = MediaFormat(format)
+                    ask.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
+                    c.configure(ask, null, null, 0)
+                    configured = true
+                } catch (e: Exception) {
+                    try {
+                        c.reset()
+                    } catch (e2: Exception) {
                     }
                 }
             }
-            val outIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)
+            if (!configured) c.configure(format, null, null, 0)
+            c.start()
+            codec = c
+        }
+    }
+
+    fun read(out: ByteArray): Int {
+        val d = dsf
+        if (d != null) return d.read(out)
+        val c = codec ?: return -1
+        val ext = extractor ?: return -1
+        while (!outputDone) {
+            if (!inputDone) {
+                val inIndex = c.dequeueInputBuffer(TIMEOUT_US)
+                if (inIndex >= 0) {
+                    val buf = c.getInputBuffer(inIndex)!!
+                    val size = ext.readSampleData(buf, 0)
+                    if (size < 0) {
+                        c.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        c.queueInputBuffer(inIndex, 0, size, ext.sampleTime, 0)
+                        ext.advance()
+                    }
+                }
+            }
+            val outIndex = c.dequeueOutputBuffer(info, TIMEOUT_US)
             if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 try {
-                    val outFormat = codec.outputFormat
+                    val outFormat = c.outputFormat
                     if (outFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                         encoding = outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
                     }
@@ -93,13 +121,13 @@ class Decoder(path: String) : Closeable {
                 }
             }
             if (outIndex >= 0) {
-                val buf = codec.getOutputBuffer(outIndex)!!
+                val buf = c.getOutputBuffer(outIndex)!!
                 buf.position(info.offset)
                 buf.limit(info.offset + info.size)
                 val n = info.size
                 if (n > out.size) throw IllegalStateException("Decoder chunk is too big")
                 if (n > 0) buf.get(out, 0, n)
-                codec.releaseOutputBuffer(outIndex, false)
+                c.releaseOutputBuffer(outIndex, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
                 if (n > 0) return n
             }
@@ -108,9 +136,14 @@ class Decoder(path: String) : Closeable {
     }
 
     fun seekTo(ms: Int) {
+        val d = dsf
+        if (d != null) {
+            d.seekTo(ms)
+            return
+        }
         try {
-            extractor.seekTo(ms.toLong() * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
-            codec.flush()
+            extractor?.seekTo(ms.toLong() * 1000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            codec?.flush()
             inputDone = false
             outputDone = false
         } catch (e: Exception) {
@@ -120,16 +153,24 @@ class Decoder(path: String) : Closeable {
     override fun close() {
         if (closed) return
         closed = true
+        val d = dsf
+        if (d != null) {
+            try {
+                d.close()
+            } catch (e: Exception) {
+            }
+            return
+        }
         try {
-            codec.stop()
+            codec?.stop()
         } catch (e: Exception) {
         }
         try {
-            codec.release()
+            codec?.release()
         } catch (e: Exception) {
         }
         try {
-            extractor.release()
+            extractor?.release()
         } catch (e: Exception) {
         }
     }

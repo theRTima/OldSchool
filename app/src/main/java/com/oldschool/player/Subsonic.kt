@@ -7,10 +7,19 @@ import android.util.LruCache
 import com.oldschool.engine.AudioFile
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
+
+fun hashName(input: String): String {
+    val md = MessageDigest.getInstance("SHA-1")
+    val bytes = md.digest(input.toByteArray())
+    val sb = StringBuilder()
+    for (b in bytes) sb.append("%02x".format(b.toInt() and 0xFF))
+    return sb.toString()
+}
 
 data class Server(val name: String, val url: String, val user: String, val password: String)
 
@@ -69,6 +78,82 @@ data class RemoteTrack(
 private fun js(o: JSONObject, key: String): String {
     val v = o.optString(key, "")
     return if (v == "null") "" else v
+}
+
+fun albumsToJson(list: List<RemoteAlbum>): String {
+    val a = JSONArray()
+    for (x in list) {
+        val o = JSONObject()
+        o.put("id", x.id)
+        o.put("name", x.name)
+        o.put("artist", x.artist)
+        o.put("coverId", x.coverId)
+        a.put(o)
+    }
+    return a.toString()
+}
+
+fun albumsFromJson(text: String): List<RemoteAlbum> {
+    val out = ArrayList<RemoteAlbum>()
+    try {
+        val a = JSONArray(text)
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            out.add(
+                RemoteAlbum(
+                    o.optString("id"),
+                    o.optString("name"),
+                    o.optString("artist"),
+                    o.optString("coverId")
+                )
+            )
+        }
+    } catch (e: Exception) {
+    }
+    return out
+}
+
+fun tracksToJson(list: List<RemoteTrack>): String {
+    val a = JSONArray()
+    for (t in list) {
+        val o = JSONObject()
+        o.put("id", t.id)
+        o.put("title", t.title)
+        o.put("album", t.album)
+        o.put("artist", t.artist)
+        o.put("durationMs", t.durationMs)
+        o.put("suffix", t.suffix)
+        o.put("size", t.size)
+        o.put("bitRate", t.bitRate)
+        o.put("coverId", t.coverId)
+        a.put(o)
+    }
+    return a.toString()
+}
+
+fun tracksFromJson(text: String): List<RemoteTrack> {
+    val out = ArrayList<RemoteTrack>()
+    try {
+        val a = JSONArray(text)
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            out.add(
+                RemoteTrack(
+                    o.optString("id"),
+                    o.optString("title"),
+                    o.optString("album"),
+                    o.optString("artist"),
+                    o.optLong("durationMs"),
+                    o.optString("suffix"),
+                    o.optLong("size"),
+                    o.optInt("bitRate"),
+                    o.optString("coverId")
+                )
+            )
+        }
+    } catch (e: Exception) {
+    }
+    return out
 }
 
 class Subsonic(val server: Server) {
@@ -217,7 +302,8 @@ class Subsonic(val server: Server) {
                     cover = run {
                         val cid = t.coverId.ifEmpty { album.coverId }
                         if (cid.isNotEmpty()) coverUrl(cid, 1024) else ""
-                    }
+                    },
+                    source = server.name.ifEmpty { server.url }
                 )
             )
         }
@@ -237,9 +323,35 @@ object RemoteCovers {
     private val cache = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
+    private var dir: File? = null
+
+    fun attach(context: Context) {
+        val d = File(context.cacheDir, "remote_covers")
+        d.mkdirs()
+        dir = d
+    }
+
+    fun clearDisk() {
+        try {
+            dir?.listFiles()?.forEach { it.delete() }
+        } catch (e: Exception) {
+        }
+    }
 
     fun load(url: String): Bitmap? {
         cache.get(url)?.let { return it }
+        val file = dir?.let { File(it, hashName(url)) }
+        if (file != null && file.exists()) {
+            try {
+                val bytes = file.readBytes()
+                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (bmp != null) {
+                    cache.put(url, bmp)
+                    return bmp
+                }
+            } catch (e: Exception) {
+            }
+        }
         return try {
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 10000
@@ -247,6 +359,12 @@ object RemoteCovers {
             try {
                 if (conn.responseCode != 200) return null
                 val bytes = conn.inputStream.use { it.readBytes() }
+                if (file != null) {
+                    try {
+                        file.writeBytes(bytes)
+                    } catch (e: Exception) {
+                    }
+                }
                 val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
                 cache.put(url, bmp)
                 bmp

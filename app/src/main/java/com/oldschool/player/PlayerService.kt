@@ -9,8 +9,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
@@ -30,6 +33,7 @@ import com.oldschool.engine.Covers
 import com.oldschool.engine.KeepAlive
 import com.oldschool.engine.Library
 import com.oldschool.engine.Player
+import kotlin.math.roundToInt
 
 class PlayerService : Service() {
 
@@ -76,6 +80,7 @@ class PlayerService : Service() {
                 o.put("bits", t.bits)
                 o.put("mime", t.mime)
                 o.put("cover", t.cover)
+                o.put("source", t.source)
                 arr.put(o)
             }
             val i = Intent(context, PlayerService::class.java).setAction(ACTION_PLAY_REMOTE)
@@ -140,6 +145,7 @@ class PlayerService : Service() {
     private var volumeSkip: VolumeSkip? = null
     private var focusRequest: AudioFocusRequest? = null
     private var remoteVolume: VolumeProviderCompat? = null
+    private var usbReceiver: BroadcastReceiver? = null
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -188,6 +194,7 @@ class PlayerService : Service() {
         }
         volumeSkip = VolumeSkip(this, audioManager)
         volumeSkip?.start()
+        registerUsbReceiver()
         Library.applyFolders(Settings.folders(this))
         player.audioManager = audioManager
         player.nextProvider = { file -> nextForOnMain(file) }
@@ -252,6 +259,11 @@ class PlayerService : Service() {
             unregisterReceiver(noisyReceiver)
         } catch (e: Exception) {
         }
+        try {
+            usbReceiver?.let { unregisterReceiver(it) }
+        } catch (e: Exception) {
+        }
+        usbReceiver = null
         volumeSkip?.stop()
         releaseWakeLock()
         session.isActive = false
@@ -358,14 +370,15 @@ class PlayerService : Service() {
         saveSession()
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, TICK_MS)
-        if (coverFor != file.albumId) {
-            coverFor = file.albumId
+        val key = if (file.cover.isNotEmpty()) file.cover.hashCode().toLong() else file.albumId
+        if (coverFor != key) {
+            coverFor = key
             cover = null
             Thread({
-                val c = Covers.load(this, file.albumId, 512)
-                val b = if (file.bits > 0) 0 else com.oldschool.engine.Probe.bits(file.path)
+                val c = if (file.cover.isNotEmpty()) RemoteCovers.load(file.cover) else Covers.load(this, file.albumId, 512)
+                val b = if (file.isRemote || file.bits > 0) 0 else com.oldschool.engine.Probe.bits(file.path)
                 handler.post {
-                    if (coverFor == file.albumId) {
+                    if (coverFor == key) {
                         cover = c
                         PlayerState.bits = b
                         updateSession(file)
@@ -530,7 +543,8 @@ class PlayerService : Service() {
                         o.optInt("sampleRate"),
                         o.optInt("bits"),
                         o.optString("mime"),
-                        o.optString("cover")
+                        o.optString("cover"),
+                        o.optString("source")
                     )
                 )
             }
@@ -615,29 +629,81 @@ class PlayerService : Service() {
     }
 
     private fun updateVolumeControl() {
-        if (Dac.present && Dac.supported && Dac.steps() > 0) {
+        val usb = Dac.present && Dac.supported && Dac.steps() > 0 &&
+            (PlayerState.outputType == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                PlayerState.outputType == AudioDeviceInfo.TYPE_USB_HEADSET)
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        if (usb) {
+            if (prefs.getInt("pre_dac_stream_vol", -1) < 0) {
+                prefs.edit().putInt("pre_dac_stream_vol", audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)).apply()
+            }
+            try {
+                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != max) {
+                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, max, 0)
+                }
+            } catch (e: Exception) {
+            }
             val steps = Dac.steps()
-            val current = (Dac.fraction() * steps).toInt().coerceIn(0, steps)
+            val current = (Dac.fraction() * steps).roundToInt().coerceIn(0, steps)
             val vp = object : VolumeProviderCompat(
                 VolumeProviderCompat.VOLUME_CONTROL_ABSOLUTE, steps, current
             ) {
                 override fun onSetVolumeTo(volume: Int) {
-                    val v = volume.coerceIn(0, steps)
-                    Dac.setFraction(this@PlayerService, v.toFloat() / steps)
-                    currentVolume = v
+                    applyDacStep(volume)
                 }
 
                 override fun onAdjustVolume(direction: Int) {
-                    val v = (currentVolume + direction).coerceIn(0, steps)
-                    Dac.setFraction(this@PlayerService, v.toFloat() / steps)
-                    currentVolume = v
+                    applyDacStep(currentVolume + direction)
                 }
             }
             remoteVolume = vp
             session.setPlaybackToRemote(vp)
-        } else if (remoteVolume != null) {
-            remoteVolume = null
-            session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
+        } else {
+            if (remoteVolume != null) {
+                remoteVolume = null
+                session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
+            }
+            if (!Dac.present || !Dac.supported) restoreStreamVolume(prefs)
+        }
+    }
+
+    private fun applyDacStep(target: Int) {
+        val steps = Dac.steps()
+        if (steps <= 0) return
+        val v = target.coerceIn(0, steps)
+        Dac.setFraction(this, v.toFloat() / steps)
+        remoteVolume?.setCurrentVolume(v)
+    }
+
+    private fun restoreStreamVolume(prefs: SharedPreferences) {
+        val saved = prefs.getInt("pre_dac_stream_vol", -1)
+        if (saved < 0) return
+        try {
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, saved.coerceIn(0, max), 0)
+        } catch (e: Exception) {
+        }
+        prefs.edit().putInt("pre_dac_stream_vol", -1).apply()
+    }
+
+    private fun registerUsbReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+        }
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                Dac.refresh(this@PlayerService)
+                updateVolumeControl()
+            }
+        }
+        usbReceiver = r
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(r, filter)
         }
     }
 
@@ -674,13 +740,17 @@ class PlayerService : Service() {
     }
 
     private fun updateSession(file: AudioFile) {
+        val subtitle = listOf(file.artist, file.sourceLabel).filter { it.isNotEmpty() }.joinToString("  ·  ")
         session.setMetadata(
             MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, file.title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, file.artist)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitle)
                 .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, file.album)
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, file.title)
+                .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
                 .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, file.duration)
                 .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, cover)
+                .putBitmap(MediaMetadataCompat.METADATA_KEY_ART, cover)
                 .build()
         )
     }
@@ -714,10 +784,13 @@ class PlayerService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val vis = if (Settings.lockScreen(this)) NotificationCompat.VISIBILITY_PUBLIC else NotificationCompat.VISIBILITY_PRIVATE
+        val content = t?.let {
+            listOf(it.artist, it.sourceLabel).filter { s -> s.isNotEmpty() }.joinToString("  ·  ")
+        }.orEmpty()
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(t?.title ?: "OldSchool")
-            .setContentText(t?.artist ?: "Nothing playing")
+            .setContentText(content.ifEmpty { "Nothing playing" })
             .setContentIntent(open)
             .setVisibility(vis)
             .setOnlyAlertOnce(true)

@@ -21,9 +21,11 @@ fun formatRate(rate: Int): String {
 
 fun formatName(t: AudioFile): String {
     val m = t.mime.lowercase()
-    val ext = t.path.substringAfterLast('.', "").lowercase()
+    val ext = if (t.path.startsWith("http://") || t.path.startsWith("https://")) "" else t.path.substringAfterLast('.', "").lowercase()
     return when {
         m.contains("flac") || ext == "flac" -> "FLAC"
+        m.contains("dsf") || ext == "dsf" -> "DSF"
+        m.contains("dff") || ext == "dff" -> "DFF"
         m.contains("mpeg") || ext == "mp3" -> "MP3"
         m.contains("opus") || ext == "opus" -> "OPUS"
         m.contains("ogg") || m.contains("vorbis") || ext == "ogg" || ext == "oga" -> "OGG"
@@ -31,6 +33,7 @@ fun formatName(t: AudioFile): String {
         m.contains("aac") -> "AAC"
         m.contains("wav") || ext == "wav" -> "WAV"
         ext.isNotEmpty() -> ext.uppercase()
+        m.isNotEmpty() && m.length <= 5 -> m.uppercase()
         else -> ""
     }
 }

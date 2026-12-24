@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -58,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -405,12 +409,37 @@ private fun searchServers(context: Context, query: String): List<RemoteGroup> {
 }
 
 @Composable
+private fun SearchSectionHeader(label: String, count: Int, collapsed: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "$label · $count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            painterResource(if (collapsed) R.drawable.ic_arrow_down else R.drawable.ic_arrow_up),
+            contentDescription = if (collapsed) "Show $label" else "Hide $label",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
 fun SearchScreen() {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var all by remember { mutableStateOf<List<AudioFile>>(emptyList()) }
     var remote by remember { mutableStateOf<List<RemoteGroup>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var hidden by remember { mutableStateOf(setOf<String>()) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         all = withContext(Dispatchers.IO) { Library.tracks(context) }
@@ -445,37 +474,35 @@ fun SearchScreen() {
         )
         LazyColumn(Modifier.fillMaxSize()) {
             if (results.isNotEmpty()) {
-                item {
-                    Text(
-                        "Local · ${results.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp)
-                    )
+                item(key = "hlocal") {
+                    SearchSectionHeader("Local", results.size, "local" in hidden) {
+                        hidden = if ("local" in hidden) hidden - "local" else hidden + "local"
+                    }
                 }
-                items(results, key = { "l" + it.id }) { t ->
-                    QueueableTrack(
-                        t = t,
-                        selected = PlayerState.track?.id == t.id,
-                        onClick = {
-                            PlayerService.command(
-                                context, PlayerService.ACTION_PLAY,
-                                index = results.indexOf(t), query = query
-                            )
-                        }
-                    )
+                if ("local" !in hidden) {
+                    items(results, key = { "l" + it.id }) { t ->
+                        QueueableTrack(
+                            t = t,
+                            selected = PlayerState.track?.id == t.id,
+                            onClick = {
+                                PlayerService.command(
+                                    context, PlayerService.ACTION_PLAY,
+                                    index = results.indexOf(t), query = query
+                                )
+                            }
+                        )
+                    }
                 }
             }
             for (g in remote) {
+                val gkey = g.kind + "|" + g.label
                 val count = if (g.kind == "mpd") g.mpdEntries.size else g.files.size
-                item(key = "h" + g.kind + g.label) {
-                    Text(
-                        g.label + " · " + count,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp)
-                    )
+                item(key = "h" + gkey) {
+                    SearchSectionHeader(g.label, count, gkey in hidden) {
+                        hidden = if (gkey in hidden) hidden - gkey else hidden + gkey
+                    }
                 }
+                if (gkey !in hidden) {
                 if (g.kind == "mpd") {
                     items(g.mpdEntries.size, key = { "m" + g.mpdEntries[it].path }) { i ->
                         val e = g.mpdEntries[i]
@@ -529,6 +556,7 @@ fun SearchScreen() {
                             }
                         }
                     }
+                }
                 }
             }
             if (searching) {
@@ -1119,18 +1147,20 @@ fun NowPlayingScreen() {
             contentAlignment = Alignment.Center
         ) {
             if (showGraph) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-                    SpectrumGraph(bands, Modifier.fillMaxSize())
-                    IconButton(
-                        onClick = { showGraph = false },
-                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_close),
-                            contentDescription = "Close graph",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    Box(Modifier.requiredWidth(maxWidth + 32.dp).fillMaxHeight().wrapContentWidth(Alignment.CenterHorizontally)) {
+                        SpectrumGraph(bands, coverTint, Modifier.fillMaxSize())
+                        IconButton(
+                            onClick = { showGraph = false },
+                            modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_close),
+                                contentDescription = "Close graph",
+                                tint = Color(0xCCFFFFFF),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             } else {
@@ -1358,70 +1388,109 @@ private fun DacPanel() {
                         modifier = Modifier.width(62.dp)
                     )
                 }
+                Text(
+                    "Phone stream pinned to full volume — the DAC is the only gain",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             } else {
                 Text(
                     "DAC volume is not remote controllable",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Phone", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(42.dp))
-                Slider(
-                    value = phone.toFloat(),
-                    valueRange = 0f..phoneMax.toFloat(),
-                    onValueChange = { v ->
-                        phone = v.roundToInt().coerceIn(0, phoneMax)
-                        try {
-                            am.setStreamVolume(AudioManager.STREAM_MUSIC, phone, 0)
-                        } catch (e: Exception) {
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    "${phone * 100 / phoneMax}%",
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.width(62.dp)
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Phone", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(42.dp))
+                    Slider(
+                        value = phone.toFloat(),
+                        valueRange = 0f..phoneMax.toFloat(),
+                        onValueChange = { v ->
+                            phone = v.roundToInt().coerceIn(0, phoneMax)
+                            try {
+                                am.setStreamVolume(AudioManager.STREAM_MUSIC, phone, 0)
+                            } catch (e: Exception) {
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "${phone * 100 / phoneMax}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(62.dp)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SpectrumGraph(bands: FloatArray, modifier: Modifier = Modifier) {
-    val pink = Color(0xFFE040FB)
-    val violet = Color(0xFFB388FF)
-    val cyan = Color(0xFF40E0FF)
+private fun SpectrumGraph(bands: FloatArray, tint: Int?, modifier: Modifier = Modifier) {
+    val base = if (tint != null) Color(tint) else MaterialTheme.colorScheme.primary
+    val hsv = remember(tint) {
+        val a = FloatArray(3)
+        android.graphics.Color.colorToHSV(tint ?: 0xFF3D8BFF.toInt(), a)
+        a
+    }
+    val c1 = Color.hsv((hsv[0] + 360f - 25f) % 360f, (hsv[1] * 0.85f).coerceIn(0f, 1f), (hsv[2] * 0.95f).coerceIn(0.3f, 1f))
+    val c2 = base
+    val c3 = Color.hsv((hsv[0] + 35f) % 360f, (hsv[1] * 0.9f).coerceIn(0f, 1f), (hsv[2] * 1.2f).coerceIn(0.45f, 1f))
+    val bg = Color.hsv(hsv[0], (hsv[1] * 0.55f).coerceIn(0f, 1f), 0.09f)
     Box(
         modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF0E1626))
+            .background(bg)
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val grid = Color(0x2EFFFFFF)
+            val grid = Color(0x26FFFFFF)
             for (i in 0..2) {
                 val y = h * i / 2f
                 drawLine(grid, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
             }
             val n = bands.size
             val mid = h / 2f
-            val brush = Brush.horizontalGradient(listOf(pink, violet, cyan))
-            val stroke = maxOf(2f, w / n * 0.62f)
+            val maxAmp = h * 0.44f
+            val amp = FloatArray(n)
             for (i in 0 until n) {
-                val x = w * (i + 0.5f) / n
-                val raw = bands[i]
-                val amp = (if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f) * h * 0.44f
-                drawLine(brush, Offset(x, mid - amp), Offset(x, mid + amp), strokeWidth = stroke)
+                val v = if (bands[i].isFinite()) bands[i].coerceIn(0f, 1f) else 0f
+                amp[i] = v
             }
+            val sm = FloatArray(n)
+            for (i in 0 until n) {
+                val a = amp[if (i > 0) i - 1 else 0]
+                val c = amp[i]
+                val b = amp[if (i < n - 1) i + 1 else n - 1]
+                sm[i] = (a * 0.25f + c * 0.5f + b * 0.25f) * maxAmp
+            }
+            fun xAt(idx: Int): Float = if (n <= 1) w / 2f else w * idx / (n - 1).toFloat()
+            val top = Path()
+            val bottom = Path()
+            top.moveTo(0f, mid)
+            bottom.moveTo(0f, mid)
+            top.lineTo(0f, mid - sm[0])
+            bottom.lineTo(0f, mid + sm[0])
+            for (i in 1 until n) {
+                val x0 = xAt(i - 1)
+                val x1 = xAt(i)
+                val mx = (x0 + x1) / 2f
+                top.cubicTo(mx, mid - sm[i - 1], mx, mid - sm[i], x1, mid - sm[i])
+                bottom.cubicTo(mx, mid + sm[i - 1], mx, mid + sm[i], x1, mid + sm[i])
+            }
+            top.lineTo(w, mid)
+            bottom.lineTo(w, mid)
+            top.close()
+            bottom.close()
+            val brush = Brush.horizontalGradient(listOf(c1, c2, c3), startX = 0f, endX = w)
+            drawPath(bottom, brush, alpha = 0.45f)
+            drawPath(top, brush, alpha = 0.95f)
+            drawLine(Color(0x33FFFFFF), Offset(0f, mid), Offset(w, mid), strokeWidth = 1f)
         }
         Text(
             "0.64",
-            color = Color(0x99A8C6E0),
+            color = Color(0x99FFFFFF),
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 34.dp)
         )

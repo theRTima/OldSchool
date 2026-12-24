@@ -8,6 +8,8 @@ import java.io.StringWriter
 class OldSchoolApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        RemoteCovers.attach(applicationContext)
+        MpdCovers.attach(applicationContext)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {

@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.Closeable
+import java.io.File
 import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -332,9 +333,15 @@ object MpdSession {
     var error by mutableStateOf("")
     var host by mutableStateOf("")
     var port by mutableStateOf(6600)
+    private val dirCache = HashMap<String, List<MpdEntry>>()
+
+    fun invalidateDirs() {
+        dirCache.clear()
+    }
 
     fun connect(h: String, p: Int): Boolean {
         disconnect()
+        dirCache.clear()
         val c = MpdClient(h, p)
         val ok = c.connect()
         if (!ok) return false
@@ -361,6 +368,7 @@ object MpdSession {
         song = emptyMap()
         entries = emptyList()
         dir = ""
+        dirCache.clear()
     }
 
     fun refresh() {
@@ -371,7 +379,15 @@ object MpdSession {
 
     fun loadDir(path: String) {
         val c = client ?: return
-        entries = c.list(path.ifEmpty { null })
+        val cached = dirCache[path]
+        if (cached != null) {
+            entries = cached
+            dir = path
+            return
+        }
+        val list = c.list(path.ifEmpty { null })
+        dirCache[path] = list
+        entries = list
         dir = path
     }
 }
@@ -448,28 +464,87 @@ object MpdCovers {
         override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
     }
     private val misses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private var dirFile: File? = null
+
+    fun attach(context: Context) {
+        val d = File(context.cacheDir, "mpd_covers")
+        d.mkdirs()
+        dirFile = d
+    }
+
+    fun clearDisk() {
+        try {
+            dirFile?.listFiles()?.forEach { it.delete() }
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun diskFile(base: String): File? = dirFile?.let { File(it, hashName(base)) }
+
+    private fun readDisk(base: String, maxPx: Int): android.graphics.Bitmap? {
+        val f = diskFile(base) ?: return null
+        if (!f.exists()) return null
+        return try {
+            val bytes = f.readBytes()
+            if (bytes.isEmpty()) null else decodeToBitmap(bytes, maxPx)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun writeDisk(base: String, bytes: ByteArray) {
+        val f = diskFile(base) ?: return
+        try {
+            f.writeBytes(bytes)
+        } catch (e: Exception) {
+        }
+    }
 
     fun loadFile(client: MpdClient?, uri: String, maxPx: Int = 384): android.graphics.Bitmap? {
         if (client == null || uri.isEmpty()) return null
-        val key = "f:" + uri + ":" + maxPx
+        val base = "f:" + uri
+        val key = base + ":" + maxPx
         cache.get(key)?.let { return it }
         if (key in misses) return null
+        readDisk(base, maxPx)?.let {
+            cache.put(key, it)
+            return it
+        }
         val bytes = fetch(client, uri)
-        return decode(bytes, key, maxPx)
+        val bmp = decodeToBitmap(bytes, maxPx)
+        if (bmp == null) {
+            rememberMiss(key)
+            return null
+        }
+        if (bytes != null) writeDisk(base, bytes)
+        cache.put(key, bmp)
+        return bmp
     }
 
     fun loadDir(client: MpdClient?, dir: String, maxPx: Int = 256): android.graphics.Bitmap? {
         if (client == null || dir.isEmpty()) return null
-        val key = "d:" + dir + ":" + maxPx
+        val base = "d:" + dir
+        val key = base + ":" + maxPx
         cache.get(key)?.let { return it }
         if (key in misses) return null
+        readDisk(base, maxPx)?.let {
+            cache.put(key, it)
+            return it
+        }
         val first = firstFile(client, dir, 0)
         if (first == null) {
             rememberMiss(key)
             return null
         }
         val bytes = fetch(client, first)
-        return decode(bytes, key, maxPx)
+        val bmp = decodeToBitmap(bytes, maxPx)
+        if (bmp == null) {
+            rememberMiss(key)
+            return null
+        }
+        if (bytes != null) writeDisk(base, bytes)
+        cache.put(key, bmp)
+        return bmp
     }
 
     private fun firstFile(client: MpdClient, dir: String, depth: Int): String? {
@@ -517,20 +592,14 @@ object MpdCovers {
         return if (bytes.isNotEmpty()) bytes else null
     }
 
-    private fun decode(bytes: ByteArray?, key: String, maxPx: Int): android.graphics.Bitmap? {
-        if (bytes == null || bytes.isEmpty()) {
-            rememberMiss(key)
-            return null
-        }
-        val bmp = try {
+    private fun decodeToBitmap(bytes: ByteArray?, maxPx: Int): android.graphics.Bitmap? {
+        if (bytes == null || bytes.isEmpty()) return null
+        return try {
             val opts = android.graphics.BitmapFactory.Options()
             opts.inJustDecodeBounds = true
             android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             val max = maxOf(opts.outWidth, opts.outHeight)
-            if (max <= 0) {
-                rememberMiss(key)
-                return null
-            }
+            if (max <= 0) return null
             var sample = 1
             while (max / (sample * 2) >= maxPx) sample *= 2
             val o = android.graphics.BitmapFactory.Options()
@@ -539,11 +608,5 @@ object MpdCovers {
         } catch (e: Exception) {
             null
         }
-        if (bmp == null) {
-            rememberMiss(key)
-            return null
-        }
-        cache.put(key, bmp)
-        return bmp
     }
 }

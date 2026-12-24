@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
 object Library {
     const val SORT_TITLE = 0
@@ -13,15 +16,23 @@ object Library {
 
     private val CI = String.CASE_INSENSITIVE_ORDER
     private const val CACHE_MS = 30_000L
+    private const val DISK_FILE = "library_tracks.json"
 
     private var cachedTracks: List<AudioFile>? = null
     private var cachedAlbums: List<Album>? = null
     private var cachedAt = 0L
+    private var diskFile: File? = null
+    private var skipDisk = false
 
     @Synchronized
     fun invalidate() {
         cachedTracks = null
         cachedAlbums = null
+        skipDisk = true
+        try {
+            diskFile?.delete()
+        } catch (e: Exception) {
+        }
     }
 
     @Synchronized
@@ -29,10 +40,22 @@ object Library {
         val now = SystemClock.elapsedRealtime()
         val c = cachedTracks
         if (c != null && now - cachedAt < CACHE_MS) return c
+        val file = File(context.filesDir, DISK_FILE)
+        diskFile = file
+        val key = folders.joinToString("\n")
+        val fromDisk = if (skipDisk) null else readDisk(file, key)
+        if (fromDisk != null) {
+            cachedTracks = fromDisk
+            cachedAlbums = null
+            cachedAt = now
+            return fromDisk
+        }
         val out = queryTracks(context)
         cachedTracks = out
         cachedAlbums = null
         cachedAt = now
+        skipDisk = false
+        writeDisk(file, out, key)
         return out
     }
 
@@ -40,8 +63,70 @@ object Library {
     var folders: List<String> = emptyList()
 
     fun applyFolders(list: List<String>) {
-        folders = list.map { if (it.endsWith("/")) it else "$it/" }
-        invalidate()
+        val next = list.map { if (it.endsWith("/")) it else "$it/" }
+        if (next == folders) return
+        folders = next
+        cachedTracks = null
+        cachedAlbums = null
+    }
+
+    private fun readDisk(file: File, key: String): List<AudioFile>? {
+        if (!file.exists()) return null
+        return try {
+            val o = JSONObject(file.readText())
+            if (o.optString("folders") != key) return null
+            val a = o.optJSONArray("tracks") ?: return null
+            val out = ArrayList<AudioFile>(a.length())
+            for (i in 0 until a.length()) {
+                val t = a.getJSONObject(i)
+                out.add(
+                    AudioFile(
+                        id = t.optLong("id"),
+                        path = t.optString("path"),
+                        title = t.optString("title"),
+                        artist = t.optString("artist"),
+                        album = t.optString("album"),
+                        albumId = t.optLong("albumId"),
+                        duration = t.optLong("duration"),
+                        size = t.optLong("size"),
+                        bitrate = t.optInt("bitrate"),
+                        sampleRate = t.optInt("sampleRate"),
+                        bits = t.optInt("bits"),
+                        mime = t.optString("mime")
+                    )
+                )
+            }
+            out
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun writeDisk(file: File, list: List<AudioFile>, key: String) {
+        try {
+            val a = JSONArray()
+            for (t in list) {
+                val o = JSONObject()
+                o.put("id", t.id)
+                o.put("path", t.path)
+                o.put("title", t.title)
+                o.put("artist", t.artist)
+                o.put("album", t.album)
+                o.put("albumId", t.albumId)
+                o.put("duration", t.duration)
+                o.put("size", t.size)
+                o.put("bitrate", t.bitrate)
+                o.put("sampleRate", t.sampleRate)
+                o.put("bits", t.bits)
+                o.put("mime", t.mime)
+                a.put(o)
+            }
+            val root = JSONObject()
+            root.put("folders", key)
+            root.put("tracks", a)
+            file.writeText(root.toString())
+        } catch (e: Exception) {
+        }
     }
 
     private fun queryTracks(context: Context): List<AudioFile> {

@@ -10,6 +10,7 @@ import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,37 +32,54 @@ object Dac {
     private var fuId = -1
     private var acInterface = -1
     private var receiver: BroadcastReceiver? = null
+    private var originalRaw = 0
+    private var deviceKey = ""
+    private var prefs: SharedPreferences? = null
 
-    fun steps(): Int = if (supported) ((maxRaw - minRaw) / 256).coerceAtLeast(1) else 0
+    const val UI_STEPS = 25
+
+    val floorRaw: Int get() = maxOf(minRaw, -80 * 256)
+
+    fun steps(): Int = if (supported && maxRaw > floorRaw) UI_STEPS else 0
 
     fun fraction(): Float {
-        val span = (maxRaw - minRaw).toFloat()
+        val lo = floorRaw
+        val span = (maxRaw - lo).toFloat()
         if (span <= 0f) return 0f
-        return ((currentRaw - minRaw) / span).coerceIn(0f, 1f)
+        return ((currentRaw - lo) / span).coerceIn(0f, 1f)
     }
 
     fun db(): String = "%.1f dB".format(currentRaw / 256f)
 
     fun setFraction(ctx: Context, f: Float) {
         if (!supported) return
-        val target = minRaw + ((maxRaw - minRaw) * f.coerceIn(0f, 1f)).toInt()
+        val lo = floorRaw
+        val target = (lo + ((maxRaw - lo) * f.coerceIn(0f, 1f)).toInt()).coerceIn(lo, maxRaw)
         setRaw(target)
-        ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("dac_vol", target).apply()
+        ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("dac_vol_" + deviceKey, currentRaw).apply()
     }
 
-    private fun setRaw(value: Int) {
-        val conn = connection ?: return
-        if (fuId < 0 || acInterface < 0) return
-        try {
-            val data = byteArrayOf((value and 0xFF).toByte(), ((value shr 8) and 0xFF).toByte())
-            val r = conn.controlTransfer(
-                0x21, 0x01,
-                (0x02 shl 8), (fuId shl 8) or acInterface,
-                data, 2, 200
-            )
-            if (r >= 0) currentRaw = value
-        } catch (e: Exception) {
+    private fun setRaw(value: Int): Boolean {
+        val conn = connection ?: return false
+        if (fuId < 0 || acInterface < 0) return false
+        val target = value.coerceIn(minRaw, maxRaw)
+        for (attempt in 0..1) {
+            try {
+                val data = byteArrayOf((target and 0xFF).toByte(), ((target shr 8) and 0xFF).toByte())
+                val r = conn.controlTransfer(
+                    0x21, 0x01,
+                    (0x02 shl 8), (fuId shl 8) or acInterface,
+                    data, 2, 200
+                )
+                if (r >= 0) {
+                    val check = getParameter(0x81)
+                    if (check != null) currentRaw = check
+                    if (check == target) return true
+                }
+            } catch (e: Exception) {
+            }
         }
+        return false
     }
 
     fun refresh(ctx: Context, activity: Activity? = null) {
@@ -82,6 +100,7 @@ object Dac {
             device = dev
             granted = usb.hasPermission(dev)
         }
+        prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
         if (connection == null && granted) open(usb, dev)
         if (connection == null && activity != null && !granted) requestPermission(usb, dev, activity)
     }
@@ -157,8 +176,14 @@ object Dac {
             if (mn != null && mx != null && mx > mn) {
                 minRaw = mn
                 maxRaw = mx
-                currentRaw = cur ?: mn
+                currentRaw = cur ?: mx
+                originalRaw = currentRaw
+                deviceKey = dev.vendorId.toString() + "_" + dev.productId.toString()
                 supported = true
+                val lo = floorRaw
+                val saved = prefs?.getInt("dac_vol_" + deviceKey, Int.MIN_VALUE) ?: Int.MIN_VALUE
+                val target = if (saved != Int.MIN_VALUE) saved.coerceIn(lo, mx) else (-12 * 256).coerceIn(lo, mx)
+                setRaw(target)
             } else {
                 supported = false
             }
@@ -208,6 +233,13 @@ object Dac {
     }
 
     private fun close() {
+        if (connection != null && supported && fuId >= 0 && acInterface >= 0) {
+            try {
+                val restore = originalRaw.coerceIn(minRaw, maxRaw)
+                if (restore != 0x8000 && restore != currentRaw) setRaw(restore)
+            } catch (e: Exception) {
+            }
+        }
         try {
             connection?.close()
         } catch (e: Exception) {
@@ -216,5 +248,7 @@ object Dac {
         fuId = -1
         acInterface = -1
         supported = false
+        originalRaw = 0
+        deviceKey = ""
     }
 }

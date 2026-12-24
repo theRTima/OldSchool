@@ -13,5 +13,9 @@ data class AudioFile(
     val sampleRate: Int = 0,
     val bits: Int = 0,
     val mime: String = "",
-    val cover: String = ""
-)
+    val cover: String = "",
+    val source: String = ""
+) {
+    val isRemote: Boolean get() = path.startsWith("http")
+    val sourceLabel: String get() = source.ifEmpty { if (isRemote) "Server" else "Local" }
+}

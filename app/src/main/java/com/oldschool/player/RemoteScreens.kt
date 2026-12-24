@@ -57,12 +57,43 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.content.Context
+import java.io.File
 import androidx.compose.material3.Slider
 import com.oldschool.engine.Covers
 import kotlinx.coroutines.delay
 
 private object ServersUi {
     var tab by mutableStateOf(0)
+}
+
+private fun subsonicCacheFile(context: Context, name: String): File {
+    val d = File(context.filesDir, "subsonic_cache")
+    if (!d.exists()) d.mkdirs()
+    return File(d, name)
+}
+
+private fun albumsCacheFile(context: Context, server: Server): File =
+    subsonicCacheFile(context, "albums_" + hashName(server.url))
+
+private fun tracksCacheFile(context: Context, album: RemoteAlbum): File =
+    subsonicCacheFile(context, "tracks_" + hashName(album.id))
+
+private fun loadAlbumsDisk(file: File): List<RemoteAlbum> {
+    if (!file.exists()) return emptyList()
+    return try {
+        albumsFromJson(file.readText())
+    } catch (e: Exception) {
+        emptyList()
+    }
+}
+
+private fun loadTracksDisk(file: File): List<RemoteTrack> {
+    if (!file.exists()) return emptyList()
+    return try {
+        tracksFromJson(file.readText())
+    } catch (e: Exception) {
+        emptyList()
+    }
 }
 
 private object SubsonicSession {
@@ -354,7 +385,20 @@ private fun RemoteAlbums(
     LaunchedEffect(server, reload) {
         if (SubsonicSession.albums == null) {
             try {
-                SubsonicSession.albums = withContext(Dispatchers.IO) { client.albums() }
+                SubsonicSession.albums = withContext(Dispatchers.IO) {
+                    val file = albumsCacheFile(context, server)
+                    val cached = loadAlbumsDisk(file)
+                    if (cached.isNotEmpty()) {
+                        cached
+                    } else {
+                        val list = client.albums()
+                        try {
+                            file.writeText(albumsToJson(list))
+                        } catch (e: Exception) {
+                        }
+                        list
+                    }
+                }
             } catch (e: Exception) {
                 error = e.message ?: "Failed to load"
                 SubsonicSession.albums = emptyList()
@@ -390,6 +434,10 @@ private fun RemoteAlbums(
             IconButton(onClick = {
                 SubsonicSession.albums = null
                 error = ""
+                try {
+                    albumsCacheFile(context, server).delete()
+                } catch (e: Exception) {
+                }
                 reload++
             }) {
                 Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
@@ -499,7 +547,20 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
     LaunchedEffect(album, reload) {
         if (SubsonicSession.tracks == null) {
             try {
-                SubsonicSession.tracks = withContext(Dispatchers.IO) { client.album(album.id) }
+                SubsonicSession.tracks = withContext(Dispatchers.IO) {
+                    val file = tracksCacheFile(context, album)
+                    val cached = loadTracksDisk(file)
+                    if (cached.isNotEmpty()) {
+                        cached
+                    } else {
+                        val list = client.album(album.id)
+                        try {
+                            file.writeText(tracksToJson(list))
+                        } catch (e: Exception) {
+                        }
+                        list
+                    }
+                }
             } catch (e: Exception) {
                 error = e.message ?: "Failed to load"
                 SubsonicSession.tracks = emptyList()
@@ -545,6 +606,10 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                 IconButton(onClick = {
                     SubsonicSession.tracks = null
                     error = ""
+                    try {
+                        tracksCacheFile(context, album).delete()
+                    } catch (e: Exception) {
+                    }
                     reload++
                 }) {
                     Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
@@ -908,6 +973,7 @@ private fun MpdTab() {
             IconButton(onClick = {
                 run {
                     MpdCovers.clear()
+                    MpdSession.invalidateDirs()
                     MpdSession.refresh()
                     MpdSession.loadDir(MpdSession.dir)
                 }
