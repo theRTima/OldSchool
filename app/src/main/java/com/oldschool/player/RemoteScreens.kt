@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -90,6 +91,13 @@ private fun SubsonicServersTab() {
             onSaved = { s ->
                 servers = servers + s
                 Servers.save(context, servers)
+                try {
+                    val u = java.net.URI(s.url)
+                    val hp = u.host ?: s.url
+                    val pp = if (u.port > 0) u.port else 4533
+                    ConnectionHistory.add(context, ConnectionEntry("subsonic", s.name, hp, pp, s.url, s.user))
+                } catch (e: Exception) {
+                }
                 adding = false
             }
         )
@@ -147,6 +155,7 @@ private fun SubsonicServersTab() {
 
 @Composable
 private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
@@ -155,6 +164,7 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<String>?>(null) }
+    var history by remember { mutableStateOf(ConnectionHistory.all(context).filter { it.kind == "subsonic" }) }
     val scope = rememberCoroutineScope()
     Column(
         Modifier
@@ -184,7 +194,7 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
             }
         ) { Text(if (scanning) "Scanning network…" else "Find servers on network") }
         found?.let { list ->
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             if (list.isEmpty()) {
                 Text(
                     "No Subsonic servers found on this network",
@@ -192,16 +202,36 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                Text(
+                    "Found on network — tap to use",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 for (f in list) {
-                    Text(
-                        f,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { url = f }
-                            .padding(vertical = 4.dp)
-                    )
+                    FoundRow(f, "Subsonic server", R.drawable.ic_servers) { url = f }
+                }
+            }
+        }
+        if (history.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Recent",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            for (e in history) {
+                FoundRow(
+                    e.name.ifEmpty { e.url },
+                    e.url + if (e.user.isNotEmpty()) "  ·  " + e.user else "",
+                    R.drawable.ic_servers,
+                    onRemove = {
+                        ConnectionHistory.remove(context, e)
+                        history = ConnectionHistory.all(context).filter { it.kind == "subsonic" }
+                    }
+                ) {
+                    name = e.name
+                    url = e.url
+                    user = e.user
                 }
             }
         }
@@ -433,23 +463,106 @@ fun RemoteCover(url: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun FoundRow(
+    title: String,
+    subtitle: String,
+    icon: Int,
+    onRemove: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove) {
+                    Icon(painterResource(R.drawable.ic_delete), contentDescription = "Remove from history")
+                }
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(180f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MpdTab() {
     val context = LocalContext.current
     val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var host by remember { mutableStateOf(prefs.getString("mpd_host", "") ?: "") }
     var port by remember { mutableStateOf(prefs.getInt("mpd_port", Discovery.MPD_PORT).toString()) }
-    var client by remember { mutableStateOf<MpdClient?>(null) }
-    var connected by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<List<FoundServer>?>(null) }
-    var error by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var song by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var entries by remember { mutableStateOf<List<MpdEntry>>(emptyList()) }
-    var dir by remember { mutableStateOf("") }
+    var history by remember { mutableStateOf(ConnectionHistory.all(context).filter { it.kind == "mpd" }) }
     var dragVol by remember { mutableStateOf<Float?>(null) }
     val scope = rememberCoroutineScope()
+    val connected = MpdSession.connected
+    val status = MpdSession.status
+    val song = MpdSession.song
+    val error = MpdSession.error
+
+    fun connectTo(h: String, p: Int) {
+        busy = true
+        MpdSession.error = ""
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { MpdSession.connect(h.trim(), p) }
+            busy = false
+            if (ok) {
+                prefs.edit().putString("mpd_host", h.trim()).putInt("mpd_port", p).apply()
+                ConnectionHistory.add(context, ConnectionEntry("mpd", h.trim(), h.trim(), p, "", ""))
+                history = ConnectionHistory.all(context).filter { it.kind == "mpd" }
+                withContext(Dispatchers.IO) {
+                    try {
+                        MpdSession.refresh()
+                        MpdSession.loadDir("")
+                    } catch (e: Exception) {
+                    }
+                }
+            } else {
+                MpdSession.error = "Can't connect to ${h.trim()}:$p"
+            }
+        }
+    }
 
     fun run(action: () -> Unit) {
         scope.launch {
@@ -457,7 +570,19 @@ private fun MpdTab() {
                 try {
                     action()
                 } catch (e: Exception) {
-                    error = e.message ?: "Command failed"
+                    MpdSession.error = e.message ?: "Command failed"
+                }
+            }
+        }
+    }
+
+    fun openDir(path: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    MpdSession.loadDir(path)
+                } catch (e: Exception) {
+                    MpdSession.error = e.message ?: "Failed to list"
                 }
             }
         }
@@ -499,24 +624,7 @@ private fun MpdTab() {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     enabled = !busy && host.isNotBlank(),
-                    onClick = {
-                        busy = true
-                        error = ""
-                        scope.launch {
-                            val p = port.toIntOrNull() ?: Discovery.MPD_PORT
-                            val c = MpdClient(host.trim(), p)
-                            val ok = withContext(Dispatchers.IO) { c.connect() }
-                            busy = false
-                            if (ok) {
-                                client = c
-                                connected = true
-                                error = ""
-                                prefs.edit().putString("mpd_host", host.trim()).putInt("mpd_port", p).apply()
-                            } else {
-                                error = "Can't connect to ${host.trim()}:$p"
-                            }
-                        }
-                    }
+                    onClick = { connectTo(host, port.toIntOrNull() ?: Discovery.MPD_PORT) }
                 ) { Text("Connect") }
                 Button(
                     enabled = !scanning,
@@ -527,10 +635,6 @@ private fun MpdTab() {
                             val list = Discovery.scan("mpd")
                             found = list
                             scanning = false
-                            if (list.isNotEmpty()) {
-                                host = list[0].host
-                                port = list[0].port.toString()
-                            }
                         }
                     }
                 ) { Text(if (scanning) "Scanning network…" else "Find on network") }
@@ -548,19 +652,40 @@ private fun MpdTab() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
+                    Text(
+                        "Found on network — tap to connect",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     for (f in list) {
-                        Text(
-                            "${f.host}:${f.port}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    host = f.host
-                                    port = f.port.toString()
-                                }
-                                .padding(vertical = 4.dp)
-                        )
+                        FoundRow("${f.host}:${f.port}", "MPD server", R.drawable.ic_servers) {
+                            host = f.host
+                            port = f.port.toString()
+                            connectTo(f.host, f.port)
+                        }
+                    }
+                }
+            }
+            if (history.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Recent",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                for (e in history) {
+                    FoundRow(
+                        "${e.host}:${e.port}",
+                        "MPD server",
+                        R.drawable.ic_servers,
+                        onRemove = {
+                            ConnectionHistory.remove(context, e)
+                            history = ConnectionHistory.all(context).filter { it.kind == "mpd" }
+                        }
+                    ) {
+                        host = e.host
+                        port = e.port.toString()
+                        connectTo(e.host, e.port)
                     }
                 }
             }
@@ -569,28 +694,14 @@ private fun MpdTab() {
     }
 
     LaunchedEffect(connected) {
-        while (connected) {
-            val c = client
-            if (c == null) break
+        while (MpdSession.connected) {
             try {
-                val pair = withContext(Dispatchers.IO) { c.status() to c.currentsong() }
-                status = pair.first
-                song = pair.second
-                error = ""
+                withContext(Dispatchers.IO) { MpdSession.refresh() }
             } catch (e: Exception) {
-                error = "Connection lost"
-                connected = false
+                MpdSession.error = "Connection lost"
+                MpdSession.disconnect()
             }
             delay(1000)
-        }
-    }
-    LaunchedEffect(connected, dir) {
-        if (!connected) return@LaunchedEffect
-        val c = client ?: return@LaunchedEffect
-        try {
-            entries = withContext(Dispatchers.IO) { c.list(dir.ifEmpty { null }) }
-        } catch (e: Exception) {
-            entries = emptyList()
         }
     }
 
@@ -601,6 +712,11 @@ private fun MpdTab() {
                 .padding(start = 14.dp, end = 4.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val curFile = song["file"] ?: ""
+            if (curFile.isNotEmpty()) {
+                MpdCover(curFile, false, Modifier.size(52.dp))
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 val title = song["Title"]?.takeIf { it.isNotBlank() }
                     ?: song["file"]?.substringAfterLast('/')
@@ -610,7 +726,11 @@ private fun MpdTab() {
                 val state = status["state"] ?: "stop"
                 val elapsed = status["elapsed"]?.toDoubleOrNull()?.toInt() ?: 0
                 val duration = status["duration"]?.toDoubleOrNull()?.toInt() ?: (song["Time"]?.toIntOrNull() ?: 0)
-                val line = listOf(artist, state, formatDuration(elapsed * 1000L) + " / " + formatDuration(duration * 1000L))
+                val line = listOf(
+                    artist,
+                    state,
+                    formatDuration(elapsed * 1000L) + " / " + formatDuration(duration * 1000L)
+                )
                     .filter { it.isNotEmpty() }
                     .joinToString("  ·  ")
                 Text(
@@ -620,14 +740,14 @@ private fun MpdTab() {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Text(
+                    "MPD " + MpdSession.host + ":" + MpdSession.port,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
             }
-            IconButton(onClick = {
-                client?.close()
-                client = null
-                connected = false
-                entries = emptyList()
-                dir = ""
-            }) {
+            IconButton(onClick = { MpdSession.disconnect() }) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Disconnect")
             }
         }
@@ -638,16 +758,16 @@ private fun MpdTab() {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { run { client?.previous() } }) {
+            IconButton(onClick = { run { MpdSession.client?.previous() } }) {
                 Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous")
             }
             IconButton(onClick = {
                 val state = status["state"]
                 run {
                     when (state) {
-                        "play" -> client?.pause()
-                        "pause" -> client?.resume()
-                        else -> client?.play()
+                        "play" -> MpdSession.client?.pause()
+                        "pause" -> MpdSession.client?.resume()
+                        else -> MpdSession.client?.play()
                     }
                 }
             }) {
@@ -657,10 +777,10 @@ private fun MpdTab() {
                     modifier = Modifier.size(34.dp)
                 )
             }
-            IconButton(onClick = { run { client?.next() } }) {
+            IconButton(onClick = { run { MpdSession.client?.next() } }) {
                 Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next")
             }
-            IconButton(onClick = { run { client?.stop() } }) {
+            IconButton(onClick = { run { MpdSession.client?.stop() } }) {
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
             }
         }
@@ -686,7 +806,7 @@ private fun MpdTab() {
                     onValueChangeFinished = {
                         val v = dragVol
                         dragVol = null
-                        if (v != null) run { client?.setVol(v.toInt()) }
+                        if (v != null) run { MpdSession.client?.setVol(v.toInt()) }
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -705,11 +825,11 @@ private fun MpdTab() {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
-        if (dir.isNotEmpty()) {
+        if (MpdSession.dir.isNotEmpty()) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { dir = dir.substringBeforeLast('/', "") }
+                    .clickable { openDir(MpdSession.dir.substringBeforeLast('/', "")) }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -724,26 +844,30 @@ private fun MpdTab() {
             }
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            items(entries) { e ->
+            items(MpdSession.entries) { e ->
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clickable {
                             if (e.isDir) {
-                                dir = e.path
+                                openDir(e.path)
                             } else {
-                                run { client?.playUri(e.path) }
+                                run { MpdSession.client?.playUri(e.path) }
                             }
                         }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painterResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_album),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    if (e.isDir) {
+                        MpdCover(e.path, true, Modifier.size(44.dp))
+                    } else {
+                        Icon(
+                            painterResource(R.drawable.ic_album),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -764,6 +888,39 @@ private fun MpdTab() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MpdCover(uri: String, isDir: Boolean = false, modifier: Modifier = Modifier) {
+    var bmp by remember(uri, isDir) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(uri, isDir) {
+        bmp = withContext(Dispatchers.IO) {
+            if (isDir) MpdCovers.loadDir(MpdSession.client, uri) else MpdCovers.loadFile(MpdSession.client, uri)
+        }
+    }
+    val b = bmp
+    if (b != null) {
+        Image(
+            bitmap = b.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(RoundedCornerShape(8.dp))
+        )
+    } else {
+        Box(
+            modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(if (uri.contains('/')) R.drawable.ic_album else R.drawable.ic_folder),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

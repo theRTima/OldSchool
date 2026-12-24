@@ -1,12 +1,16 @@
 package com.oldschool.player
 
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.BufferedWriter
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.io.Closeable
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
+import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -28,8 +32,8 @@ data class MpdEntry(
 
 class MpdClient(val host: String, val port: Int = 6600) : Closeable {
     private var socket: Socket? = null
-    private var reader: BufferedReader? = null
-    private var writer: BufferedWriter? = null
+    private var input: BufferedInputStream? = null
+    private var output: OutputStream? = null
 
     @Synchronized
     fun connect(timeoutMs: Int = 4000): Boolean {
@@ -38,9 +42,9 @@ class MpdClient(val host: String, val port: Int = 6600) : Closeable {
             s.connect(InetSocketAddress(host, port), timeoutMs)
             s.soTimeout = 5000
             socket = s
-            reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-            writer = BufferedWriter(OutputStreamWriter(s.getOutputStream(), Charsets.UTF_8))
-            val greeting = reader?.readLine() ?: return false
+            input = BufferedInputStream(s.getInputStream())
+            output = s.getOutputStream()
+            val greeting = readLine() ?: return false
             if (!greeting.startsWith("OK MPD")) {
                 close()
                 return false
@@ -52,23 +56,75 @@ class MpdClient(val host: String, val port: Int = 6600) : Closeable {
         }
     }
 
+    private fun readLine(): String? {
+        val inp = input ?: return null
+        val sb = StringBuilder()
+        while (true) {
+            val b = inp.read()
+            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
+            if (b == '\n'.code) return sb.toString()
+            if (b != '\r'.code) sb.append(b.toChar())
+        }
+    }
+
     @Synchronized
     fun command(vararg lines: String): List<String> {
-        val w = writer ?: throw IllegalStateException("Not connected")
-        val r = reader ?: throw IllegalStateException("Not connected")
+        val out = output ?: throw IllegalStateException("Not connected")
         for (l in lines) {
-            w.write(l)
-            w.write("\n")
+            out.write((l + "\n").toByteArray(Charsets.UTF_8))
         }
-        w.flush()
-        val out = ArrayList<String>()
+        out.flush()
+        val res = ArrayList<String>()
         while (true) {
-            val line = r.readLine() ?: throw IllegalStateException("Connection closed")
+            val line = readLine() ?: throw IllegalStateException("Connection closed")
             if (line == "OK") break
             if (line.startsWith("ACK")) throw IllegalStateException(line)
-            out.add(line)
+            res.add(line)
         }
-        return out
+        return res
+    }
+
+    @Synchronized
+    fun albumart(uri: String, offset: Int = 0, timeoutMs: Int = 6000): Pair<ByteArray, Int>? {
+        val out = output ?: return null
+        val inp = input ?: return null
+        try {
+            socket?.soTimeout = timeoutMs
+            out.write(("albumart " + quote(uri) + " " + offset + "\n").toByteArray(Charsets.UTF_8))
+            out.flush()
+            var total = -1
+            while (true) {
+                val line = readLine() ?: return null
+                if (line == "OK") return null
+                if (line.startsWith("ACK")) return null
+                if (line.startsWith("size: ")) {
+                    total = line.substring(6).trim().toIntOrNull() ?: -1
+                }
+                if (line.startsWith("binary: ")) {
+                    val n = line.substring(8).trim().toIntOrNull() ?: return null
+                    if (n <= 0) return null
+                    val data = ByteArray(n)
+                    var read = 0
+                    while (read < n) {
+                        val r = inp.read(data, read, n - read)
+                        if (r < 0) break
+                        read += r
+                    }
+                    while (true) {
+                        val l = readLine() ?: break
+                        if (l == "OK") break
+                    }
+                    return if (read == n) data to total else null
+                }
+            }
+        } catch (e: Exception) {
+            return null
+        } finally {
+            try {
+                socket?.soTimeout = 5000
+            } catch (e: Exception) {
+            }
+        }
     }
 
     fun status(): Map<String, String> = pairs(command("status"))
@@ -180,8 +236,8 @@ class MpdClient(val host: String, val port: Int = 6600) : Closeable {
         } catch (e: Exception) {
         }
         socket = null
-        reader = null
-        writer = null
+        input = null
+        output = null
     }
 }
 
@@ -258,5 +314,218 @@ object Discovery {
         } catch (e: Exception) {
             false
         }
+    }
+}
+
+object MpdSession {
+    var client: MpdClient? = null
+    var connected by mutableStateOf(false)
+    var status by mutableStateOf<Map<String, String>>(emptyMap())
+    var song by mutableStateOf<Map<String, String>>(emptyMap())
+    var entries by mutableStateOf<List<MpdEntry>>(emptyList())
+    var dir by mutableStateOf("")
+    var error by mutableStateOf("")
+    var host by mutableStateOf("")
+    var port by mutableStateOf(6600)
+
+    fun connect(h: String, p: Int): Boolean {
+        disconnect()
+        val c = MpdClient(h, p)
+        val ok = c.connect()
+        if (!ok) return false
+        client = c
+        host = h
+        port = p
+        status = emptyMap()
+        song = emptyMap()
+        entries = emptyList()
+        dir = ""
+        error = ""
+        connected = true
+        return true
+    }
+
+    fun disconnect() {
+        try {
+            client?.close()
+        } catch (e: Exception) {
+        }
+        client = null
+        connected = false
+        status = emptyMap()
+        song = emptyMap()
+        entries = emptyList()
+        dir = ""
+    }
+
+    fun refresh() {
+        val c = client ?: return
+        status = c.status()
+        song = c.currentsong()
+    }
+
+    fun loadDir(path: String) {
+        val c = client ?: return
+        entries = c.list(path.ifEmpty { null })
+        dir = path
+    }
+}
+
+data class ConnectionEntry(
+    val kind: String,
+    val name: String,
+    val host: String,
+    val port: Int,
+    val url: String,
+    val user: String
+)
+
+object ConnectionHistory {
+    private const val MAX = 8
+
+    private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun all(c: Context): List<ConnectionEntry> {
+        val raw = prefs(c).getString("connection_history", null) ?: return emptyList()
+        val out = ArrayList<ConnectionEntry>()
+        try {
+            val a = JSONArray(raw)
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                out.add(
+                    ConnectionEntry(
+                        o.optString("kind"),
+                        o.optString("name"),
+                        o.optString("host"),
+                        o.optInt("port"),
+                        o.optString("url"),
+                        o.optString("user")
+                    )
+                )
+            }
+        } catch (e: Exception) {
+        }
+        return out
+    }
+
+    private fun same(a: ConnectionEntry, b: ConnectionEntry): Boolean =
+        a.kind == b.kind && a.host == b.host && a.port == b.port && a.url == b.url
+
+    private fun save(c: Context, list: List<ConnectionEntry>) {
+        val a = JSONArray()
+        for (e in list) {
+            val o = JSONObject()
+            o.put("kind", e.kind)
+            o.put("name", e.name)
+            o.put("host", e.host)
+            o.put("port", e.port)
+            o.put("url", e.url)
+            o.put("user", e.user)
+            a.put(o)
+        }
+        prefs(c).edit().putString("connection_history", a.toString()).apply()
+    }
+
+    fun add(c: Context, e: ConnectionEntry) {
+        val list = all(c).filterNot { same(it, e) }.toMutableList()
+        list.add(0, e)
+        while (list.size > MAX) list.removeAt(list.size - 1)
+        save(c, list)
+    }
+
+    fun remove(c: Context, e: ConnectionEntry) {
+        save(c, all(c).filterNot { same(it, e) })
+    }
+}
+
+object MpdCovers {
+    private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
+    }
+    private val misses = HashSet<String>()
+
+    fun loadFile(client: MpdClient?, uri: String, maxPx: Int = 384): android.graphics.Bitmap? {
+        if (client == null || uri.isEmpty()) return null
+        val key = "f:" + uri + ":" + maxPx
+        cache.get(key)?.let { return it }
+        if (key in misses) return null
+        val bytes = fetch(client, uri)
+        return decode(bytes, key, maxPx)
+    }
+
+    fun loadDir(client: MpdClient?, dir: String, maxPx: Int = 256): android.graphics.Bitmap? {
+        if (client == null || dir.isEmpty()) return null
+        val key = "d:" + dir + ":" + maxPx
+        cache.get(key)?.let { return it }
+        if (key in misses) return null
+        val first = try {
+            client.list(dir).firstOrNull { !it.isDir }
+        } catch (e: Exception) {
+            null
+        }
+        if (first == null) {
+            rememberMiss(key)
+            return null
+        }
+        val bytes = fetch(client, first.path)
+        return decode(bytes, key, maxPx)
+    }
+
+    private fun rememberMiss(key: String) {
+        if (misses.size > 200) misses.clear()
+        misses.add(key)
+    }
+
+    private fun fetch(client: MpdClient, uri: String): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        var offset = 0
+        var total = -1
+        while (true) {
+            val res = try {
+                client.albumart(uri, offset)
+            } catch (e: Exception) {
+                null
+            } ?: break
+            val data = res.first
+            if (res.second > 0) total = res.second
+            out.write(data)
+            offset += data.size
+            if (data.isEmpty()) break
+            if (total > 0 && offset >= total) break
+            if (offset > 8 * 1024 * 1024) break
+            if (offset == data.size && total <= 0 && data.size < 8192) break
+        }
+        val bytes = out.toByteArray()
+        return if (bytes.isNotEmpty()) bytes else null
+    }
+
+    private fun decode(bytes: ByteArray?, key: String, maxPx: Int): android.graphics.Bitmap? {
+        if (bytes == null || bytes.isEmpty()) {
+            rememberMiss(key)
+            return null
+        }
+        val bmp = try {
+            val opts = android.graphics.BitmapFactory.Options()
+            opts.inJustDecodeBounds = true
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            val max = maxOf(opts.outWidth, opts.outHeight)
+            if (max <= 0) {
+                rememberMiss(key)
+                return null
+            }
+            var sample = 1
+            while (max / (sample * 2) >= maxPx) sample *= 2
+            val o = android.graphics.BitmapFactory.Options()
+            o.inSampleSize = sample
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
+        } catch (e: Exception) {
+            null
+        }
+        if (bmp == null) {
+            rememberMiss(key)
+            return null
+        }
+        cache.put(key, bmp)
+        return bmp
     }
 }
