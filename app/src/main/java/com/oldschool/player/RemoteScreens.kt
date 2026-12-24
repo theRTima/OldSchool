@@ -664,35 +664,45 @@ private fun MpdTab() {
                 Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
             }
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_volume),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Slider(
-                value = dragVol ?: (status["volume"]?.toIntOrNull() ?: 0).toFloat(),
-                valueRange = 0f..100f,
-                onValueChange = { dragVol = it },
-                onValueChangeFinished = {
-                    val v = dragVol
-                    dragVol = null
-                    if (v != null) run { client?.setVol(v.toInt()) }
-                },
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
+        val volume = status["volume"]?.toIntOrNull() ?: -1
+        if (volume >= 0) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_volume),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Slider(
+                    value = (dragVol ?: volume.toFloat()).coerceIn(0f, 100f),
+                    valueRange = 0f..100f,
+                    onValueChange = { dragVol = it },
+                    onValueChangeFinished = {
+                        val v = dragVol
+                        dragVol = null
+                        if (v != null) run { client?.setVol(v.toInt()) }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${(dragVol ?: volume.toFloat()).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.width(40.dp)
+                )
+            }
+        } else {
             Text(
-                "${(dragVol ?: (status["volume"]?.toIntOrNull() ?: 0).toFloat()).toInt()}%",
+                "Volume is controlled on the MPD machine",
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.width(40.dp)
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
         if (dir.isNotEmpty()) {
