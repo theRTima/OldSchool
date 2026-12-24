@@ -31,12 +31,16 @@ object Dac {
     private var connection: UsbDeviceConnection? = null
     private var fuId = -1
     private var acInterface = -1
+    private var uac2 = false
+    private var volChannels = intArrayOf(0)
     private var receiver: BroadcastReceiver? = null
     private var originalRaw = 0
     private var deviceKey = ""
     private var prefs: SharedPreferences? = null
 
     const val UI_STEPS = 25
+
+    private class FeatureUnit(val unitId: Int, val iface: Int, val uac2: Boolean, val channels: IntArray)
 
     val floorRaw: Int get() = maxOf(minRaw, -80 * 256)
 
@@ -59,24 +63,74 @@ object Dac {
         ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putInt("dac_vol_" + deviceKey, currentRaw).apply()
     }
 
+    private fun s16(lo: Byte, hi: Byte): Int {
+        return ((lo.toInt() and 0xFF) or ((hi.toInt() and 0xFF) shl 8)).toShort().toInt()
+    }
+
+    private fun ctrlIn(req: Int, value: Int, index: Int, buf: ByteArray): Int {
+        val conn = connection ?: return -1
+        return try {
+            conn.controlTransfer(0xA1, req, value, index, buf, buf.size, 200)
+        } catch (e: Exception) {
+            -1
+        }
+    }
+
+    private fun ctrlOut(req: Int, value: Int, index: Int, data: ByteArray): Int {
+        val conn = connection ?: return -1
+        return try {
+            conn.controlTransfer(0x21, req, value, index, data, data.size, 200)
+        } catch (e: Exception) {
+            -1
+        }
+    }
+
+    private fun wIndex(): Int = (fuId shl 8) or acInterface
+
+    private fun readCur(cn: Int): Int? {
+        val buf = ByteArray(2)
+        val wv = (0x02 shl 8) or cn
+        val r = if (uac2) ctrlIn(0x01, wv, wIndex(), buf) else ctrlIn(0x81, wv, wIndex(), buf)
+        if (r >= 2) return s16(buf[0], buf[1])
+        return null
+    }
+
+    private fun writeCur(cn: Int, value: Int): Boolean {
+        val data = byteArrayOf((value and 0xFF).toByte(), ((value shr 8) and 0xFF).toByte())
+        val wv = (0x02 shl 8) or cn
+        return ctrlOut(0x01, wv, wIndex(), data) >= 0
+    }
+
+    private fun readRange(cn: Int): IntArray? {
+        val wv = (0x02 shl 8) or cn
+        val wi = wIndex()
+        if (uac2) {
+            val buf = ByteArray(64)
+            val r = ctrlIn(0x02, wv, wi, buf)
+            if (r < 8) return null
+            val n = (buf[0].toInt() and 0xFF) or ((buf[1].toInt() and 0xFF) shl 8)
+            if (n < 1) return null
+            return intArrayOf(s16(buf[2], buf[3]), s16(buf[4], buf[5]))
+        }
+        val a = ByteArray(2)
+        val b = ByteArray(2)
+        if (ctrlIn(0x82, wv, wi, a) < 2) return null
+        if (ctrlIn(0x83, wv, wi, b) < 2) return null
+        return intArrayOf(s16(a[0], a[1]), s16(b[0], b[1]))
+    }
+
     private fun setRaw(value: Int): Boolean {
-        val conn = connection ?: return false
-        if (fuId < 0 || acInterface < 0) return false
+        if (connection == null || fuId < 0 || acInterface < 0) return false
         val target = value.coerceIn(minRaw, maxRaw)
         for (attempt in 0..1) {
-            try {
-                val data = byteArrayOf((target and 0xFF).toByte(), ((target shr 8) and 0xFF).toByte())
-                val r = conn.controlTransfer(
-                    0x21, 0x01,
-                    (0x02 shl 8), (fuId shl 8) or acInterface,
-                    data, 2, 200
-                )
-                if (r >= 0) {
-                    val check = getParameter(0x81)
-                    if (check != null) currentRaw = check
-                    if (check == target) return true
-                }
-            } catch (e: Exception) {
+            var ok = true
+            for (cn in volChannels) {
+                if (!writeCur(cn, target)) ok = false
+            }
+            if (ok) {
+                val check = readCur(volChannels[0])
+                if (check != null) currentRaw = check
+                if (check == target) return true
             }
         }
         return false
@@ -161,82 +215,113 @@ object Dac {
         try {
             val conn = usb.openDevice(dev) ?: return
             val raw = conn.rawDescriptors ?: return
-            val fu = findFeatureUnit(raw)
-            if (fu == null) {
-                connection = conn
-                supported = false
-                return
-            }
+            val units = findFeatureUnits(raw)
             connection = conn
-            fuId = fu.first
-            acInterface = fu.second
-            val mn = getParameter(0x82)
-            val mx = getParameter(0x83)
-            val cur = getParameter(0x81)
-            if (mn != null && mx != null && mx > mn) {
-                minRaw = mn
-                maxRaw = mx
-                currentRaw = cur ?: mx
-                originalRaw = currentRaw
-                deviceKey = dev.vendorId.toString() + "_" + dev.productId.toString()
-                supported = true
-                val lo = floorRaw
-                val saved = prefs?.getInt("dac_vol_" + deviceKey, Int.MIN_VALUE) ?: Int.MIN_VALUE
-                val target = if (saved != Int.MIN_VALUE) saved.coerceIn(lo, mx) else (-12 * 256).coerceIn(lo, mx)
-                setRaw(target)
-            } else {
-                supported = false
+            try {
+                conn.claimInterface(dev.getInterface(0), true)
+            } catch (e: Exception) {
             }
+            for (u in units) {
+                fuId = u.unitId
+                acInterface = u.iface
+                uac2 = u.uac2
+                volChannels = u.channels
+                val range = readRange(u.channels[0])
+                val cur = readCur(u.channels[0])
+                if (range != null && range[1] > range[0]) {
+                    minRaw = range[0]
+                    maxRaw = range[1]
+                    currentRaw = cur ?: maxRaw
+                    originalRaw = currentRaw
+                    deviceKey = dev.vendorId.toString() + "_" + dev.productId.toString()
+                    supported = true
+                    val lo = floorRaw
+                    val saved = prefs?.getInt("dac_vol_" + deviceKey, Int.MIN_VALUE) ?: Int.MIN_VALUE
+                    val target = if (saved != Int.MIN_VALUE) saved.coerceIn(lo, maxRaw) else (-12 * 256).coerceIn(lo, maxRaw)
+                    setRaw(target)
+                    return
+                }
+            }
+            supported = false
         } catch (e: Exception) {
             supported = false
         }
     }
 
-    private fun getParameter(request: Int): Int? {
-        val conn = connection ?: return null
-        if (fuId < 0 || acInterface < 0) return null
-        return try {
-            val data = ByteArray(2)
-            val r = conn.controlTransfer(0xA1, request, 0x0200, (fuId shl 8) or acInterface, data, 2, 200)
-            if (r >= 2) {
-                (data[0].toInt() and 0xFF) or ((data[1].toInt() and 0xFF) shl 8)
-            } else null
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    private fun findFeatureUnit(raw: ByteArray): Pair<Int, Int>? {
+    private fun findFeatureUnits(raw: ByteArray): List<FeatureUnit> {
+        val out = ArrayList<FeatureUnit>()
         var i = 0
-        var acInterface = -1
+        var curIface = -1
+        var curUac2 = false
         while (i + 2 <= raw.size) {
             val len = raw[i].toInt() and 0xFF
             if (len == 0) break
             val type = raw[i + 1].toInt() and 0xFF
             if (i + len > raw.size) break
             if (type == 0x04 && len >= 9) {
-                val intfNumber = raw[i + 2].toInt() and 0xFF
-                val subClass = raw[i + 6].toInt() and 0xFF
-                if (subClass == 0x01) acInterface = intfNumber
+                curIface = raw[i + 2].toInt() and 0xFF
+                curUac2 = false
             }
-            if (type == 0x24 && len >= 6) {
-                val subType = raw[i + 2].toInt() and 0xFF
-                if (subType == 0x06 && acInterface >= 0) {
-                    val id = raw[i + 3].toInt() and 0xFF
-                    val controls = (raw[i + 4].toInt() and 0xFF) or ((raw[i + 5].toInt() and 0xFF) shl 8)
-                    if (controls and 0x02 != 0) return id to acInterface
+            if (type == 0x24 && len >= 5 && curIface >= 0) {
+                val sub = raw[i + 2].toInt() and 0xFF
+                if (sub == 0x01 && len >= 6) {
+                    val bcd = (raw[i + 3].toInt() and 0xFF) or ((raw[i + 4].toInt() and 0xFF) shl 8)
+                    curUac2 = bcd >= 0x0200
+                } else if (sub == 0x06) {
+                    val unitId = raw[i + 3].toInt() and 0xFF
+                    val chs = volumeChannels(raw, i, len, curUac2)
+                    if (chs.isNotEmpty()) out.add(FeatureUnit(unitId, curIface, curUac2, chs))
                 }
             }
             i += len
         }
-        return null
+        return out
+    }
+
+    private fun volumeChannels(raw: ByteArray, off: Int, len: Int, uac2: Boolean): IntArray {
+        val out = ArrayList<Int>()
+        if (uac2) {
+            val count = (len - 6) / 4
+            if (count < 1) return IntArray(0)
+            for (k in 0 until count) {
+                val p = off + 5 + k * 4
+                if (p + 4 > raw.size) break
+                val c = (raw[p].toInt() and 0xFF) or
+                    ((raw[p + 1].toInt() and 0xFF) shl 8) or
+                    ((raw[p + 2].toInt() and 0xFF) shl 16) or
+                    ((raw[p + 3].toInt() and 0xFF) shl 24)
+                if (c and 0x04 != 0) {
+                    if (k == 0) return intArrayOf(0)
+                    out.add(k)
+                }
+            }
+        } else {
+            if (len < 8) return IntArray(0)
+            val size = raw[off + 5].toInt() and 0xFF
+            if (size < 1) return IntArray(0)
+            val count = ((len - 7) / size).coerceAtLeast(1)
+            for (k in 0 until count) {
+                val p = off + 6 + k * size
+                if (p + 1 > raw.size) break
+                val c = if (size == 1) {
+                    raw[p].toInt() and 0xFF
+                } else {
+                    (raw[p].toInt() and 0xFF) or ((raw[p + 1].toInt() and 0xFF) shl 8)
+                }
+                if (c and 0x02 != 0) {
+                    if (k == 0) return intArrayOf(0)
+                    out.add(k)
+                }
+            }
+        }
+        return out.toIntArray()
     }
 
     private fun close() {
         if (connection != null && supported && fuId >= 0 && acInterface >= 0) {
             try {
                 val restore = originalRaw.coerceIn(minRaw, maxRaw)
-                if (restore != 0x8000 && restore != currentRaw) setRaw(restore)
+                if (restore != -32768 && restore != currentRaw) setRaw(restore)
             } catch (e: Exception) {
             }
         }
@@ -247,6 +332,8 @@ object Dac {
         connection = null
         fuId = -1
         acInterface = -1
+        uac2 = false
+        volChannels = intArrayOf(0)
         supported = false
         originalRaw = 0
         deviceKey = ""
