@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -53,15 +54,34 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.content.Context
 import androidx.compose.material3.Slider
+import com.oldschool.engine.Covers
 import kotlinx.coroutines.delay
+
+private object ServersUi {
+    var tab by mutableStateOf(0)
+}
+
+private object SubsonicSession {
+    var server by mutableStateOf<Server?>(null)
+    var album by mutableStateOf<RemoteAlbum?>(null)
+    var albums by mutableStateOf<List<RemoteAlbum>?>(null)
+    var tracks by mutableStateOf<List<RemoteTrack>?>(null)
+
+    fun closeServer() {
+        server = null
+        album = null
+        albums = null
+        tracks = null
+    }
+}
 
 @Composable
 fun ServersScreen() {
-    var tab by remember { mutableStateOf(0) }
+    val tab = ServersUi.tab
     Column(Modifier.fillMaxSize()) {
         androidx.compose.material3.TabRow(selectedTabIndex = tab) {
-            androidx.compose.material3.Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Subsonic") })
-            androidx.compose.material3.Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("MPD") })
+            androidx.compose.material3.Tab(selected = tab == 0, onClick = { ServersUi.tab = 0 }, text = { Text("Subsonic") })
+            androidx.compose.material3.Tab(selected = tab == 1, onClick = { ServersUi.tab = 1 }, text = { Text("MPD") })
         }
         if (tab == 0) SubsonicServersTab() else MpdTab()
     }
@@ -71,18 +91,27 @@ fun ServersScreen() {
 private fun SubsonicServersTab() {
     val context = LocalContext.current
     var servers by remember { mutableStateOf(Servers.all(context)) }
-    var adding by remember { mutableStateOf(servers.isEmpty()) }
-    var openServer by remember { mutableStateOf<Server?>(null) }
-    var openAlbum by remember { mutableStateOf<RemoteAlbum?>(null) }
+    var adding by remember { mutableStateOf(servers.isEmpty() && SubsonicSession.server == null) }
 
-    val album = openAlbum
-    val server = openServer
+    val album = SubsonicSession.album
+    val server = SubsonicSession.server
     if (album != null && server != null) {
-        RemoteAlbumTracks(Subsonic(server), server, album) { openAlbum = null }
+        RemoteAlbumTracks(Subsonic(server), server, album) {
+            SubsonicSession.album = null
+            SubsonicSession.tracks = null
+        }
         return
     }
     if (server != null) {
-        RemoteAlbums(Subsonic(server), server) { openAlbum = it }
+        RemoteAlbums(
+            Subsonic(server),
+            server,
+            onOpen = { a ->
+                SubsonicSession.album = a
+                SubsonicSession.tracks = null
+            },
+            onBack = { SubsonicSession.closeServer() }
+        )
         return
     }
     if (adding) {
@@ -126,7 +155,10 @@ private fun SubsonicServersTab() {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { openServer = s }
+                        .clickable {
+                            SubsonicSession.closeServer()
+                            SubsonicSession.server = s
+                        }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -301,15 +333,22 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
 }
 
 @Composable
-private fun RemoteAlbums(client: Subsonic, server: Server, onOpen: (RemoteAlbum) -> Unit) {
-    var albums by remember { mutableStateOf<List<RemoteAlbum>?>(null) }
+private fun RemoteAlbums(
+    client: Subsonic,
+    server: Server,
+    onOpen: (RemoteAlbum) -> Unit,
+    onBack: () -> Unit
+) {
+    val albums = SubsonicSession.albums
     var error by remember { mutableStateOf("") }
     LaunchedEffect(server) {
-        try {
-            albums = withContext(Dispatchers.IO) { client.albums() }
-        } catch (e: Exception) {
-            error = e.message ?: "Failed to load"
-            albums = emptyList()
+        if (SubsonicSession.albums == null) {
+            try {
+                SubsonicSession.albums = withContext(Dispatchers.IO) { client.albums() }
+            } catch (e: Exception) {
+                error = e.message ?: "Failed to load"
+                SubsonicSession.albums = emptyList()
+            }
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -319,6 +358,9 @@ private fun RemoteAlbums(client: Subsonic, server: Server, onOpen: (RemoteAlbum)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            IconButton(onClick = onBack) {
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+            }
             Text(
                 server.name.ifEmpty { server.url },
                 style = MaterialTheme.typography.titleMedium,
@@ -372,71 +414,99 @@ private fun RemoteAlbums(client: Subsonic, server: Server, onOpen: (RemoteAlbum)
 }
 
 @Composable
+private fun rememberRemoteCoverTint(url: String): Int? {
+    val context = LocalContext.current
+    val enabled = Settings.coverTheme(context)
+    var tint by remember(url, enabled) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(url, enabled) {
+        tint = if (enabled && url.isNotEmpty()) {
+            withContext(Dispatchers.IO) { RemoteCovers.load(url)?.let { Covers.dominantOf(it) } }
+        } else null
+    }
+    return tint
+}
+
+@Composable
 private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlbum, onBack: () -> Unit) {
     val context = LocalContext.current
-    var tracks by remember { mutableStateOf<List<RemoteTrack>?>(null) }
+    val tracks = SubsonicSession.tracks
     var error by remember { mutableStateOf("") }
     LaunchedEffect(album) {
-        try {
-            tracks = withContext(Dispatchers.IO) { client.album(album.id) }
-        } catch (e: Exception) {
-            error = e.message ?: "Failed to load"
-            tracks = emptyList()
+        if (SubsonicSession.tracks == null) {
+            try {
+                SubsonicSession.tracks = withContext(Dispatchers.IO) { client.album(album.id) }
+            } catch (e: Exception) {
+                error = e.message ?: "Failed to load"
+                SubsonicSession.tracks = emptyList()
+            }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
-            }
-            if (album.coverId.isNotEmpty()) {
-                RemoteCover(client.coverUrl(album.coverId, 256), Modifier.size(56.dp))
-                Spacer(Modifier.width(10.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Text(album.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    album.artist,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        val list = tracks
-        if (list == null) {
-            Text("Loading…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
-            return@Column
-        }
-        if (error.isNotEmpty()) {
-            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
-        }
-        val files = remember(list) { client.audioFiles(album, list) }
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(list) { t ->
-                val i = list.indexOf(t)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (files.isNotEmpty()) PlayerService.playRemote(context, files, i)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            formatDuration(t.durationMs) + if (t.suffix.isNotEmpty()) "  ·  " + t.suffix.uppercase() else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+    val coverUrl = if (album.coverId.isNotEmpty()) client.coverUrl(album.coverId, 512) else ""
+    val tint = rememberRemoteCoverTint(coverUrl)
+    MaterialTheme(colorScheme = tint?.let { Theme.coverScheme(it) } ?: Theme.scheme()) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+                                Color.Transparent
+                            )
                         )
+                    )
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+                }
+                if (album.coverId.isNotEmpty()) {
+                    RemoteCover(client.coverUrl(album.coverId, 256), Modifier.size(56.dp))
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(album.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        album.artist,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            val list = tracks
+            if (list == null) {
+                Text("Loading…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+                return@Column
+            }
+            if (error.isNotEmpty()) {
+                Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
+            }
+            val files = remember(list) { client.audioFiles(album, list) }
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(list) { t ->
+                    val i = list.indexOf(t)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (files.isNotEmpty()) PlayerService.playRemote(context, files, i)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                formatDuration(t.durationMs) + if (t.suffix.isNotEmpty()) "  ·  " + t.suffix.uppercase() else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

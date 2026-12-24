@@ -37,7 +37,7 @@ object Covers {
         colorCache[albumId]?.let { return it }
         val bmp = load(context, albumId, 64) ?: return null
         val color = try {
-            dominant(bmp)
+            dominantOf(bmp)
         } catch (e: Exception) {
             null
         } ?: return null
@@ -46,7 +46,7 @@ object Covers {
         return color
     }
 
-    private fun dominant(src: Bitmap): Int? {
+    fun dominantOf(src: Bitmap): Int? {
         val small = Bitmap.createScaledBitmap(src, 16, 16, true)
         val hsv = FloatArray(3)
         val counts = HashMap<Int, Int>()

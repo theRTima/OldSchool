@@ -56,11 +56,11 @@ object Theme {
                 onPrimary = onPrimary,
                 secondary = c(0.35f, 0.8f),
                 onSecondary = Color(0xFF14161A),
-                background = Color(0xFF000000),
+                background = c(0.4f, 0.06f),
                 onBackground = Color(0xFFE7EAF0),
-                surface = c(0.4f, 0.05f),
+                surface = c(0.4f, 0.09f),
                 onSurface = Color(0xFFE7EAF0),
-                surfaceVariant = c(0.35f, 0.14f),
+                surfaceVariant = c(0.35f, 0.17f),
                 onSurfaceVariant = c(0.2f, 0.78f)
             )
             else -> darkColorScheme(

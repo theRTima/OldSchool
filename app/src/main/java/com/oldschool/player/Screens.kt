@@ -90,39 +90,39 @@ fun AppTopBar(
 ) {
     val context = LocalContext.current
     val bar = Settings.topBar(context)
+    val keys = if (PlayerState.queueSize > 0) bar + "clear" else bar
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        for (key in bar) {
+        for (key in keys) {
             val tint = if (key == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            when (key) {
-                Settings.BAR_ALBUMS -> IconButton(onClick = onAlbums) {
-                    Icon(painterResource(R.drawable.ic_album), contentDescription = "Albums", tint = tint)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                when (key) {
+                    Settings.BAR_ALBUMS -> IconButton(onClick = onAlbums) {
+                        Icon(painterResource(R.drawable.ic_album), contentDescription = "Albums", tint = tint)
+                    }
+                    Settings.BAR_TRACKS -> IconButton(onClick = onTracks) {
+                        Icon(painterResource(R.drawable.ic_list), contentDescription = "Tracks", tint = tint)
+                    }
+                    Settings.BAR_SEARCH -> IconButton(onClick = onSearch) {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search", tint = tint)
+                    }
+                    Settings.BAR_PLAYLISTS -> IconButton(onClick = onPlaylists) {
+                        Icon(painterResource(R.drawable.ic_playlist_add), contentDescription = "Playlists", tint = tint)
+                    }
+                    Settings.BAR_SERVERS -> IconButton(onClick = onServers) {
+                        Icon(painterResource(R.drawable.ic_servers), contentDescription = "Servers", tint = tint)
+                    }
+                    Settings.BAR_SETTINGS -> IconButton(onClick = onSettings) {
+                        Icon(painterResource(R.drawable.ic_tune), contentDescription = "Settings", tint = tint)
+                    }
+                    else -> IconButton(onClick = { PlayerService.instance?.clearQueue() }) {
+                        Icon(painterResource(R.drawable.ic_queue_music), contentDescription = "Clear queue")
+                    }
                 }
-                Settings.BAR_TRACKS -> IconButton(onClick = onTracks) {
-                    Icon(painterResource(R.drawable.ic_list), contentDescription = "Tracks", tint = tint)
-                }
-                Settings.BAR_SEARCH -> IconButton(onClick = onSearch) {
-                    Icon(painterResource(R.drawable.ic_search), contentDescription = "Search", tint = tint)
-                }
-                Settings.BAR_PLAYLISTS -> IconButton(onClick = onPlaylists) {
-                    Icon(painterResource(R.drawable.ic_playlist_add), contentDescription = "Playlists", tint = tint)
-                }
-                Settings.BAR_SERVERS -> IconButton(onClick = onServers) {
-                    Icon(painterResource(R.drawable.ic_servers), contentDescription = "Servers", tint = tint)
-                }
-                Settings.BAR_SETTINGS -> IconButton(onClick = onSettings) {
-                    Icon(painterResource(R.drawable.ic_tune), contentDescription = "Settings", tint = tint)
-                }
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        if (PlayerState.queueSize > 0) {
-            IconButton(onClick = { PlayerService.instance?.clearQueue() }) {
-                Icon(painterResource(R.drawable.ic_queue_music), contentDescription = "Clear queue")
             }
         }
     }
@@ -266,6 +266,15 @@ fun AlbumScreen(path: String) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+                            Color.Transparent
+                        )
+                    )
+                )
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -283,7 +292,11 @@ fun AlbumScreen(path: String) {
             IconButton(onClick = {
                 PlayerService.command(context, PlayerService.ACTION_PLAY, index = 0, album = a.path, shuffle = true)
             }) {
-                Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Shuffle album")
+                Icon(
+                    painterResource(R.drawable.ic_shuffle),
+                    contentDescription = "Shuffle album",
+                    tint = MaterialTheme.colorScheme.primary
+                )
             }
         }
         LazyColumn(Modifier.fillMaxSize()) {
@@ -908,7 +921,7 @@ fun NowPlayingScreen() {
         return
     }
     var drag by remember { mutableStateOf<Float?>(null) }
-    val coverTint = rememberCoverTint(t.albumId)
+    val coverTint = rememberTrackTint(t)
     MaterialTheme(colorScheme = coverTint?.let { Theme.coverScheme(it) } ?: Theme.scheme()) {
     Column(
         Modifier
@@ -1312,4 +1325,23 @@ private fun rememberCoverTint(albumId: Long): Int? {
         tint = if (enabled) withContext(Dispatchers.IO) { Covers.dominantColor(context, albumId) } else null
     }
     return tint
+}
+
+@Composable
+private fun rememberCoverUrlTint(url: String): Int? {
+    val context = LocalContext.current
+    val enabled = Settings.coverTheme(context)
+    var tint by remember(url, enabled) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(url, enabled) {
+        tint = if (enabled && url.isNotEmpty()) {
+            withContext(Dispatchers.IO) { RemoteCovers.load(url)?.let { Covers.dominantOf(it) } }
+        } else null
+    }
+    return tint
+}
+
+@Composable
+private fun rememberTrackTint(t: AudioFile): Int? {
+    if (t.cover.isEmpty()) return rememberCoverTint(t.albumId)
+    return rememberCoverUrlTint(t.cover)
 }
