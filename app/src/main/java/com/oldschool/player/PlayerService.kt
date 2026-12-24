@@ -448,7 +448,17 @@ class PlayerService : Service() {
     }
 
     private fun arrange(startIndex: Int, force: Boolean = false): Int {
-        if (!(force || Settings.shuffle(this)) || playlist.size <= 1) return startIndex
+        if (playlist.size <= 1) return startIndex
+        if (force) {
+            val previous = PlayerState.track?.path
+            var tries = 0
+            do {
+                playlist.shuffle()
+                tries++
+            } while (playlist[0].path == previous && tries < 8)
+            return 0
+        }
+        if (!Settings.shuffle(this)) return startIndex
         val picked = playlist.getOrNull(startIndex)
         playlist.shuffle()
         if (picked != null) {
