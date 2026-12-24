@@ -58,8 +58,12 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every push to `main`
-and on pull requests; the APK is attached to the run as the `OldSchool-debug` artifact. Pushing
-a `v*` tag also creates a release with the APK attached.
+and on pull requests; the APK is attached to the run as the `OldSchool-debug` artifact and to a
+rolling pre-release tagged `latest`:
+
+- latest APK: https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk
+
+Pushing a `v*` tag creates a normal release with the same APK attached.
 
 ## Layout
 
