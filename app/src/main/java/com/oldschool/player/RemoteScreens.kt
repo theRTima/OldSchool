@@ -394,6 +394,10 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
             IconButton(onClick = onBack) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
             }
+            if (album.coverId.isNotEmpty()) {
+                RemoteCover(client.coverUrl(album.coverId, 256), Modifier.size(56.dp))
+                Spacer(Modifier.width(10.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(album.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
