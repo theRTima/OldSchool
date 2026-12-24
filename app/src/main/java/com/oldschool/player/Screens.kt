@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.delay
+import com.oldschool.engine.Covers
 import com.oldschool.engine.Spectrum
 
 @Composable
@@ -240,7 +241,9 @@ fun AlbumScreen(path: String) {
         album = withContext(Dispatchers.IO) { Library.albums(context).firstOrNull { it.path == path } }
     }
     val a = album ?: return
-    Column(Modifier.fillMaxSize()) {
+    val coverTint = rememberCoverTint(a.coverId)
+    MaterialTheme(colorScheme = coverTint?.let { Theme.coverScheme(it) } ?: Theme.scheme()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -278,6 +281,7 @@ fun AlbumScreen(path: String) {
                 )
             }
         }
+    }
     }
 }
 
@@ -565,6 +569,7 @@ fun SettingsScreen() {
     var sort by remember { mutableStateOf(Settings.trackSort(context)) }
     var folders by remember { mutableStateOf(Settings.folders(context)) }
     var bar by remember { mutableStateOf(Settings.topBar(context)) }
+    var coverTheme by remember { mutableStateOf(Settings.coverTheme(context)) }
     var rescan by remember { mutableStateOf(0) }
     var counts by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -610,6 +615,10 @@ fun SettingsScreen() {
                 Settings.setTheme(context, i)
             }
             AccentRow()
+            ToggleRow(R.drawable.ic_palette, "Colors from album cover", coverTheme) {
+                coverTheme = it
+                Settings.setCoverTheme(context, it)
+            }
         }
 
         Section("Top bar") {
@@ -861,14 +870,13 @@ private fun AccentRow() {
 fun NowPlayingScreen() {
     val context = LocalContext.current
     val t = PlayerState.track
-    var drag by remember { mutableStateOf<Float?>(null) }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        if (t == null) {
+    if (t == null) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Icon(
                 painterResource(R.drawable.ic_album),
                 contentDescription = null,
@@ -877,8 +885,19 @@ fun NowPlayingScreen() {
             )
             Spacer(Modifier.height(12.dp))
             Text("Nothing playing")
-            return
         }
+        return
+    }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val coverTint = rememberCoverTint(t.albumId)
+    MaterialTheme(colorScheme = coverTint?.let { Theme.coverScheme(it) } ?: Theme.scheme()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_STOP) }, modifier = Modifier.size(40.dp)) {
                 Icon(
@@ -1012,6 +1031,7 @@ fun NowPlayingScreen() {
             }
         }
         Spacer(Modifier.height(6.dp))
+    }
     }
 }
 
@@ -1260,4 +1280,15 @@ private fun TopBarRow(
         }
         Switch(checked = shown, onCheckedChange = { onToggle() })
     }
+}
+
+@Composable
+private fun rememberCoverTint(albumId: Long): Int? {
+    val context = LocalContext.current
+    val enabled = Settings.coverTheme(context)
+    var tint by remember(albumId, enabled) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(albumId, enabled) {
+        tint = if (enabled) withContext(Dispatchers.IO) { Covers.dominantColor(context, albumId) } else null
+    }
+    return tint
 }

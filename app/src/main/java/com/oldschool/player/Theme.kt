@@ -31,6 +31,53 @@ object Theme {
 
     fun scheme(): ColorScheme = scheme(mode, accent)
 
+    fun coverScheme(dominant: Int): ColorScheme {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(dominant, hsv)
+        val h = hsv[0]
+        fun c(s: Float, v: Float): Color = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
+        val primary = c(0.72f, 0.95f)
+        val onPrimary = Color(0xFF14161A)
+        return when (mode) {
+            LIGHT -> lightColorScheme(
+                primary = primary,
+                onPrimary = Color(0xFFFFFFFF),
+                secondary = c(0.3f, 0.55f),
+                onSecondary = Color(0xFFFFFFFF),
+                background = c(0.25f, 0.97f),
+                onBackground = c(0.35f, 0.12f),
+                surface = c(0.22f, 0.99f),
+                onSurface = c(0.35f, 0.12f),
+                surfaceVariant = c(0.22f, 0.92f),
+                onSurfaceVariant = c(0.3f, 0.38f)
+            )
+            BLACK -> darkColorScheme(
+                primary = primary,
+                onPrimary = onPrimary,
+                secondary = c(0.35f, 0.8f),
+                onSecondary = Color(0xFF14161A),
+                background = Color(0xFF000000),
+                onBackground = Color(0xFFE7EAF0),
+                surface = c(0.4f, 0.05f),
+                onSurface = Color(0xFFE7EAF0),
+                surfaceVariant = c(0.35f, 0.14f),
+                onSurfaceVariant = c(0.2f, 0.78f)
+            )
+            else -> darkColorScheme(
+                primary = primary,
+                onPrimary = onPrimary,
+                secondary = c(0.35f, 0.8f),
+                onSecondary = Color(0xFF14161A),
+                background = c(0.4f, 0.08f),
+                onBackground = Color(0xFFE7EAF0),
+                surface = c(0.35f, 0.12f),
+                onSurface = Color(0xFFE7EAF0),
+                surfaceVariant = c(0.3f, 0.18f),
+                onSurfaceVariant = c(0.2f, 0.78f)
+            )
+        }
+    }
+
     fun scheme(mode: Int, accentIndex: Int): ColorScheme {
         val a = accents.getOrElse(accentIndex) { accents[0] }
         val primary = Color(a.color)

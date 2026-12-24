@@ -30,6 +30,67 @@ object Covers {
         return bmp
     }
 
+    private val colorCache = HashMap<Long, Int>()
+
+    fun dominantColor(context: Context, albumId: Long): Int? {
+        if (albumId <= 0) return null
+        colorCache[albumId]?.let { return it }
+        val bmp = load(context, albumId, 64) ?: return null
+        val color = try {
+            dominant(bmp)
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        if (colorCache.size > 200) colorCache.clear()
+        colorCache[albumId] = color
+        return color
+    }
+
+    private fun dominant(src: Bitmap): Int? {
+        val small = Bitmap.createScaledBitmap(src, 16, 16, true)
+        val hsv = FloatArray(3)
+        val counts = HashMap<Int, Int>()
+        val sums = HashMap<Int, IntArray>()
+        for (y in 0 until small.height) {
+            for (x in 0 until small.width) {
+                val px = small.getPixel(x, y)
+                if (android.graphics.Color.alpha(px) < 128) continue
+                android.graphics.Color.colorToHSV(px, hsv)
+                if (hsv[2] < 0.12f) continue
+                if (hsv[1] < 0.12f && hsv[2] > 0.9f) continue
+                val r = android.graphics.Color.red(px)
+                val g = android.graphics.Color.green(px)
+                val b = android.graphics.Color.blue(px)
+                val key = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (b shr 4)
+                counts[key] = (counts[key] ?: 0) + 1
+                val sum = sums[key] ?: IntArray(3)
+                sum[0] += r
+                sum[1] += g
+                sum[2] += b
+                sums[key] = sum
+            }
+        }
+        if (counts.isEmpty()) return null
+        var bestKey = -1
+        var bestScore = -1f
+        for ((key, n) in counts) {
+            val sum = sums[key] ?: continue
+            val px = android.graphics.Color.rgb(sum[0] / n, sum[1] / n, sum[2] / n)
+            android.graphics.Color.colorToHSV(px, hsv)
+            val score = n * (0.35f + hsv[1])
+            if (score > bestScore) {
+                bestScore = score
+                bestKey = key
+            }
+        }
+        if (bestKey < 0) return null
+        val sum = sums[bestKey] ?: return null
+        val n = counts[bestKey] ?: return null
+        val px = android.graphics.Color.rgb(sum[0] / n, sum[1] / n, sum[2] / n)
+        android.graphics.Color.colorToHSV(px, hsv)
+        return android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], maxOf(hsv[1], 0.45f), 0.85f))
+    }
+
     private fun bucketOf(sizePx: Int): Int = when {
         sizePx <= 128 -> 128
         sizePx <= 256 -> 256

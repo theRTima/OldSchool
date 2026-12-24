@@ -69,6 +69,9 @@ object Settings {
     fun keepAlive(c: Context) = prefs(c).getBoolean("keep_alive", false)
     fun setKeepAlive(c: Context, on: Boolean) = prefs(c).edit().putBoolean("keep_alive", on).apply()
 
+    fun coverTheme(c: Context) = prefs(c).getBoolean("cover_theme", true)
+    fun setCoverTheme(c: Context, on: Boolean) = prefs(c).edit().putBoolean("cover_theme", on).apply()
+
     fun trackSort(c: Context) = prefs(c).getInt("track_sort", 0)
     fun setTrackSort(c: Context, mode: Int) = prefs(c).edit().putInt("track_sort", mode).apply()
 
