@@ -206,6 +206,7 @@ def t_play():
     tap(desc="Cover")
     wait(desc="Close graph")
     tap(desc="Close graph")
+    wait(desc="Cover")
     wait(contains="kHz")
 
 

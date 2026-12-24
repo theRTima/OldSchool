@@ -71,6 +71,8 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.delay
 import com.oldschool.engine.Spectrum
@@ -903,6 +905,7 @@ fun NowPlayingScreen() {
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .semantics { contentDescription = if (showGraph) "Graph" else "Cover" }
                 .clickable { showGraph = !showGraph },
             contentAlignment = Alignment.Center
         ) {
