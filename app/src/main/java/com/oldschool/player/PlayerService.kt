@@ -75,6 +75,7 @@ class PlayerService : Service() {
                 o.put("sampleRate", t.sampleRate)
                 o.put("bits", t.bits)
                 o.put("mime", t.mime)
+                o.put("cover", t.cover)
                 arr.put(o)
             }
             val i = Intent(context, PlayerService::class.java).setAction(ACTION_PLAY_REMOTE)
@@ -528,7 +529,8 @@ class PlayerService : Service() {
                         o.optInt("bitrate"),
                         o.optInt("sampleRate"),
                         o.optInt("bits"),
-                        o.optString("mime")
+                        o.optString("mime"),
+                        o.optString("cover")
                     )
                 )
             }

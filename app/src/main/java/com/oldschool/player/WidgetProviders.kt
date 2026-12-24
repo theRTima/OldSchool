@@ -10,7 +10,7 @@ class WidgetToggleProvider : AppWidgetProvider() {
     }
 
     override fun onEnabled(context: Context?) {
-        Widgets.updateAll(context!!)
+        context?.let { Widgets.updateAll(it) }
     }
 }
 
@@ -20,7 +20,7 @@ class WidgetNowPlayingProvider : AppWidgetProvider() {
     }
 
     override fun onEnabled(context: Context?) {
-        Widgets.updateAll(context!!)
+        context?.let { Widgets.updateAll(it) }
     }
 }
 
@@ -30,7 +30,7 @@ class WidgetPlayerProvider : AppWidgetProvider() {
     }
 
     override fun onEnabled(context: Context?) {
-        Widgets.updateAll(context!!)
+        context?.let { Widgets.updateAll(it) }
     }
 }
 
@@ -40,15 +40,7 @@ class WidgetRecordProvider : AppWidgetProvider() {
     }
 
     override fun onEnabled(context: Context?) {
-        Widgets.updateAll(context!!)
+        context?.let { Widgets.updateAll(it) }
     }
 
-    override fun onAppWidgetOptionsChanged(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetId: Int,
-        newOptions: android.os.Bundle?
-    ) {
-        Widgets.updateRecordWidget(context, appWidgetManager, appWidgetId)
-    }
 }

@@ -65,6 +65,11 @@ data class RemoteTrack(
     val bitRate: Int
 )
 
+private fun js(o: JSONObject, key: String): String {
+    val v = o.optString(key, "")
+    return if (v == "null") "" else v
+}
+
 class Subsonic(val server: Server) {
     private val base = server.url.trim().trimEnd('/')
     private val salt = "oldschool"
@@ -120,10 +125,10 @@ class Subsonic(val server: Server) {
             val o = arr.getJSONObject(i)
             out.add(
                 RemoteAlbum(
-                    o.optString("id"),
-                    o.optString("name"),
-                    o.optString("artist"),
-                    o.optString("coverArt")
+                    js(o, "id"),
+                    js(o, "name"),
+                    js(o, "artist"),
+                    js(o, "coverArt")
                 )
             )
         }
@@ -138,12 +143,12 @@ class Subsonic(val server: Server) {
             val o = arr.getJSONObject(i)
             out.add(
                 RemoteTrack(
-                    o.optString("id"),
-                    o.optString("title"),
-                    o.optString("album"),
-                    o.optString("artist"),
+                    js(o, "id"),
+                    js(o, "title"),
+                    js(o, "album"),
+                    js(o, "artist"),
                     o.optLong("duration") * 1000L,
-                    o.optString("suffix"),
+                    js(o, "suffix"),
                     o.optLong("size"),
                     o.optInt("bitRate")
                 )
@@ -175,7 +180,8 @@ class Subsonic(val server: Server) {
                     bitrate = t.bitRate * 1000,
                     sampleRate = 0,
                     bits = 0,
-                    mime = t.suffix
+                    mime = t.suffix,
+                    cover = if (album.coverId.isNotEmpty()) coverUrl(album.coverId, 1024) else ""
                 )
             )
         }

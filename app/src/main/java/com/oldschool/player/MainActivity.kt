@@ -206,6 +206,15 @@ fun Cover(albumId: Long, modifier: Modifier = Modifier, sizePx: Int = 256) {
     }
 }
 
+@Composable
+fun TrackCover(track: AudioFile, modifier: Modifier = Modifier, sizePx: Int = 256) {
+    if (track.cover.isNotEmpty()) {
+        RemoteCover(track.cover, modifier)
+    } else {
+        Cover(track.albumId, modifier, sizePx)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(track: AudioFile, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
@@ -252,7 +261,7 @@ fun MiniPlayer(onOpen: () -> Unit) {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Cover(track.albumId, Modifier.size(40.dp), 128)
+            TrackCover(track, Modifier.size(40.dp), 128)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)

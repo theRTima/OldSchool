@@ -30,7 +30,7 @@ object Covers {
         return bmp
     }
 
-    private val colorCache = HashMap<Long, Int>()
+    private val colorCache = java.util.concurrent.ConcurrentHashMap<Long, Int>()
 
     fun dominantColor(context: Context, albumId: Long): Int? {
         if (albumId <= 0) return null

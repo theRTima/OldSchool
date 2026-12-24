@@ -12,5 +12,6 @@ data class AudioFile(
     val bitrate: Int = 0,
     val sampleRate: Int = 0,
     val bits: Int = 0,
-    val mime: String = ""
+    val mime: String = "",
+    val cover: String = ""
 )

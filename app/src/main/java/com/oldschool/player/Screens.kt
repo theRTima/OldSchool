@@ -963,7 +963,7 @@ fun NowPlayingScreen() {
                     }
                 }
             } else {
-                Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f), 1536)
+                TrackCover(t, Modifier.fillMaxHeight().aspectRatio(1f), 1536)
             }
         }
         Spacer(Modifier.height(12.dp))

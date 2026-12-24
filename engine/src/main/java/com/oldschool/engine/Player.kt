@@ -108,6 +108,7 @@ class Player {
 
     fun positionMs(): Int {
         val t = track ?: return basePosMs
+        if (sampleRate <= 0) return basePosMs
         return try {
             basePosMs + (t.playbackHeadPosition.toLong() * 1000L / sampleRate).toInt()
         } catch (e: Exception) {
@@ -186,14 +187,28 @@ class Player {
 
     private fun runTrack(first: AudioFile) {
         var current = first
-        var decoder: Decoder = Decoder(current.path)
+        var dec: Decoder? = null
         var out: AudioTrack? = null
+        var errored = false
         try {
-            sampleRate = decoder.sampleRate
-            out = createTrack(decoder.sampleRate, decoder.channels, decoder.encoding)
+            val firstDecoder = try {
+                Decoder(current.path)
+            } catch (e: Exception) {
+                null
+            }
+            if (firstDecoder == null) {
+                if (!stopRequested) {
+                    errored = true
+                    listener?.onError(current, "Cannot open " + current.path)
+                }
+                return
+            }
+            dec = firstDecoder
+            sampleRate = firstDecoder.sampleRate
+            out = createTrack(firstDecoder.sampleRate, firstDecoder.channels, firstDecoder.encoding)
             track = out
-            if (startMs > 0) decoder.seekTo(startMs)
-            listener?.onTrackStarted(current, decoder.sampleRate, decoder.channels)
+            if (startMs > 0) firstDecoder.seekTo(startMs)
+            listener?.onTrackStarted(current, firstDecoder.sampleRate, firstDecoder.channels)
             try {
                 out.setVolume(if (startPaused) 1f else 0f)
             } catch (e: Exception) {
@@ -206,19 +221,20 @@ class Player {
             bindRouting(out)
             val buf = ByteArray(CHUNK)
             while (!stopRequested) {
+                val d = dec ?: break
                 val s = seekRequest
                 if (s >= 0) {
                     seekRequest = -1
                     basePosMs = s
-                    decoder.seekTo(s)
+                    d.seekTo(s)
                     out.pause()
                     out.flush()
                     out.play()
                 }
-                val n = decoder.read(buf)
+                val n = d.read(buf)
                 if (n > 0 && visualizerEnabled) {
                     try {
-                        Spectrum.analyze(buf, n, decoder.encoding, decoder.channels, bands)
+                        Spectrum.analyze(buf, n, d.encoding, d.channels, bands)
                     } catch (e: Exception) {
                     }
                 }
@@ -234,18 +250,18 @@ class Player {
                         null
                     }
                     if (nextDecoder == null) break
-                    if (nextDecoder.sampleRate != decoder.sampleRate ||
-                        nextDecoder.channels != decoder.channels ||
-                        nextDecoder.encoding != decoder.encoding
+                    if (nextDecoder.sampleRate != d.sampleRate ||
+                        nextDecoder.channels != d.channels ||
+                        nextDecoder.encoding != d.encoding
                     ) {
                         nextDecoder.close()
                         break
                     }
-                    decoder.close()
-                    decoder = nextDecoder
+                    d.close()
+                    dec = nextDecoder
                     current = next
                     basePosMs = 0
-                    listener?.onTrackStarted(current, decoder.sampleRate, decoder.channels)
+                    listener?.onTrackStarted(current, nextDecoder.sampleRate, nextDecoder.channels)
                     continue
                 }
                 if (n == 0) continue
@@ -257,7 +273,10 @@ class Player {
                 }
             }
         } catch (e: Exception) {
-            if (!stopRequested) listener?.onError(current, e.message ?: e.toString())
+            if (!stopRequested) {
+                errored = true
+                listener?.onError(current, e.message ?: e.toString())
+            }
         } finally {
             cancelFades()
             if (track === out) track = null
@@ -272,11 +291,11 @@ class Player {
                 }
             }
             try {
-                decoder.close()
+                dec?.close()
             } catch (e: Exception) {
             }
             playing = false
-            if (!stopRequested) listener?.onTrackEnded(current)
+            if (!stopRequested && !errored) listener?.onTrackEnded(current)
         }
     }
 

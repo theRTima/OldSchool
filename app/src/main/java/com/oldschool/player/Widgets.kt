@@ -22,15 +22,27 @@ object Widgets {
 
     private var artBitmap: Bitmap? = null
     private var artKey: Long = -1
-    private val recordArts = HashMap<String, Bitmap>()
+    private val recordArts = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private var recordAngle = 0f
 
     fun updateAll(ctx: Context) {
         val m = AppWidgetManager.getInstance(ctx)
-        updateToggle(ctx, m)
-        updateNowPlaying(ctx, m)
-        updatePlayer(ctx, m)
-        updateRecord(ctx, m)
+        try {
+            updateToggle(ctx, m)
+        } catch (e: Exception) {
+        }
+        try {
+            updateNowPlaying(ctx, m)
+        } catch (e: Exception) {
+        }
+        try {
+            updatePlayer(ctx, m)
+        } catch (e: Exception) {
+        }
+        try {
+            updateRecord(ctx, m)
+        } catch (e: Exception) {
+        }
     }
 
     fun updateProgress(ctx: Context) {
@@ -105,7 +117,12 @@ object Widgets {
         val dur = PlayerState.duration
         if (dur > 0) rv.setProgressBar(R.id.widget_progress, dur, PlayerState.position.coerceIn(0, dur), false)
         else rv.setProgressBar(R.id.widget_progress, 1, 0, false)
-        for (id in ids) m.updateAppWidget(id, rv)
+        for (id in ids) {
+            try {
+                m.updateAppWidget(id, rv)
+            } catch (e: Exception) {
+            }
+        }
     }
 
     private fun updateRecord(ctx: Context, m: AppWidgetManager) {
@@ -113,9 +130,6 @@ object Widgets {
     }
 
     fun updateRecordWidget(ctx: Context, m: AppWidgetManager, id: Int) {
-        val sizeDp = recordSizeDp(m, id)
-        val density = ctx.resources.displayMetrics.density
-        val px = (sizeDp * density).toInt().coerceAtLeast(64)
         val ink = 0xFFFFFFFF.toInt()
         val t = PlayerState.track
         val rv = RemoteViews(ctx.packageName, R.layout.widget_record)
@@ -128,25 +142,15 @@ object Widgets {
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 22))
         rv.setOnClickPendingIntent(R.id.widget_next, service(ctx, PlayerService.ACTION_NEXT, 23))
         rv.setOnClickPendingIntent(R.id.widget_title, openApp(ctx, 24))
-        val circle = circleArt(ctx, t?.albumId ?: -1, px)
+        val circle = circleArt(ctx, t?.albumId ?: -1, 1024)
         if (circle != null) rv.setImageViewBitmap(R.id.widget_record, circle)
         if (Build.VERSION.SDK_INT >= 31) {
-            rv.setViewLayoutWidth(R.id.widget_record, sizeDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-            rv.setViewLayoutHeight(R.id.widget_record, sizeDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
             rv.setFloat(R.id.widget_record, "setRotation", recordAngle)
         }
         m.updateAppWidget(id, rv)
     }
 
     private fun accentColor(): Int = Theme.accents.getOrElse(Theme.accent) { Theme.accents[0] }.color.toInt()
-
-    private fun recordSizeDp(m: AppWidgetManager, id: Int): Int {
-        val opts = m.getAppWidgetOptions(id)
-        val w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
-        val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-        val side = if (w <= 0 || h <= 0) 110 else minOf(w, h)
-        return (side - 2).coerceIn(56, 320)
-    }
 
     private fun art(ctx: Context, albumId: Long): Bitmap? {
         if (albumId <= 0) return null
@@ -158,6 +162,14 @@ object Widgets {
     }
 
     private fun circleArt(ctx: Context, albumId: Long, px: Int): Bitmap? {
+        return try {
+            circleArtInner(ctx, albumId, px)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun circleArtInner(ctx: Context, albumId: Long, px: Int): Bitmap? {
         if (albumId <= 0) return null
         val bucket = when {
             px <= 256 -> 256
@@ -184,6 +196,7 @@ object Widgets {
         recordArts[key] = out
         return out
     }
+
 
     private fun service(ctx: Context, action: String, req: Int): PendingIntent =
         PendingIntent.getService(

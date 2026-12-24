@@ -442,7 +442,7 @@ object MpdCovers {
     private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: String, value: android.graphics.Bitmap): Int = value.byteCount
     }
-    private val misses = HashSet<String>()
+    private val misses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     fun loadFile(client: MpdClient?, uri: String, maxPx: Int = 384): android.graphics.Bitmap? {
         if (client == null || uri.isEmpty()) return null
