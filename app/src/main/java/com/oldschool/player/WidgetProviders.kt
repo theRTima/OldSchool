@@ -42,4 +42,13 @@ class WidgetRecordProvider : AppWidgetProvider() {
     override fun onEnabled(context: Context?) {
         Widgets.updateAll(context!!)
     }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: android.os.Bundle?
+    ) {
+        Widgets.updateRecordWidget(context, appWidgetManager, appWidgetId)
+    }
 }

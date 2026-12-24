@@ -10,6 +10,7 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Shader
+import android.util.TypedValue
 import android.os.Build
 import android.widget.RemoteViews
 import com.oldschool.engine.Covers
@@ -21,8 +22,7 @@ object Widgets {
 
     private var artBitmap: Bitmap? = null
     private var artKey: Long = -1
-    private var recordArt: Bitmap? = null
-    private var recordKey: Long = -1
+    private val recordArts = HashMap<String, Bitmap>()
     private var recordAngle = 0f
 
     fun updateAll(ctx: Context) {
@@ -109,8 +109,13 @@ object Widgets {
     }
 
     private fun updateRecord(ctx: Context, m: AppWidgetManager) {
-        val ids = ids(m, ctx, WidgetRecordProvider::class.java)
-        if (ids.isEmpty()) return
+        for (id in ids(m, ctx, WidgetRecordProvider::class.java)) updateRecordWidget(ctx, m, id)
+    }
+
+    fun updateRecordWidget(ctx: Context, m: AppWidgetManager, id: Int) {
+        val sizeDp = recordSizeDp(m, id)
+        val density = ctx.resources.displayMetrics.density
+        val px = (sizeDp * density).toInt().coerceAtLeast(64)
         val ink = 0xFFFFFFFF.toInt()
         val t = PlayerState.track
         val rv = RemoteViews(ctx.packageName, R.layout.widget_record)
@@ -123,13 +128,25 @@ object Widgets {
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 22))
         rv.setOnClickPendingIntent(R.id.widget_next, service(ctx, PlayerService.ACTION_NEXT, 23))
         rv.setOnClickPendingIntent(R.id.widget_title, openApp(ctx, 24))
-        val circle = circleArt(ctx, t?.albumId ?: -1)
+        val circle = circleArt(ctx, t?.albumId ?: -1, px)
         if (circle != null) rv.setImageViewBitmap(R.id.widget_record, circle)
-        if (Build.VERSION.SDK_INT >= 31) rv.setFloat(R.id.widget_record, "setRotation", recordAngle)
-        for (id in ids) m.updateAppWidget(id, rv)
+        if (Build.VERSION.SDK_INT >= 31) {
+            rv.setViewLayoutWidth(R.id.widget_record, sizeDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            rv.setViewLayoutHeight(R.id.widget_record, sizeDp.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            rv.setFloat(R.id.widget_record, "setRotation", recordAngle)
+        }
+        m.updateAppWidget(id, rv)
     }
 
     private fun accentColor(): Int = Theme.accents.getOrElse(Theme.accent) { Theme.accents[0] }.color.toInt()
+
+    private fun recordSizeDp(m: AppWidgetManager, id: Int): Int {
+        val opts = m.getAppWidgetOptions(id)
+        val w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110)
+        val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+        val side = if (w <= 0 || h <= 0) 110 else minOf(w, h)
+        return (side - 2).coerceIn(56, 320)
+    }
 
     private fun art(ctx: Context, albumId: Long): Bitmap? {
         if (albumId <= 0) return null
@@ -140,25 +157,31 @@ object Widgets {
         return b
     }
 
-    private fun circleArt(ctx: Context, albumId: Long): Bitmap? {
+    private fun circleArt(ctx: Context, albumId: Long, px: Int): Bitmap? {
         if (albumId <= 0) return null
-        if (recordArt != null && albumId == recordKey) return recordArt
-        val src = Covers.load(ctx, albumId, RECORD_SIZE * 2) ?: return null
+        val bucket = when {
+            px <= 256 -> 256
+            px <= 512 -> 512
+            else -> 768
+        }
+        val key = "$albumId:$bucket"
+        recordArts[key]?.let { return it }
+        val src = Covers.load(ctx, albumId, bucket) ?: return null
         val side = minOf(src.width, src.height)
         val square = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
-        val out = Bitmap.createBitmap(RECORD_SIZE, RECORD_SIZE, Bitmap.Config.ARGB_8888)
+        val out = Bitmap.createBitmap(bucket, bucket, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        val r = RECORD_SIZE / 2f
+        val r = bucket / 2f
         canvas.drawCircle(r, r, r, paint)
         val hole = Paint(Paint.ANTI_ALIAS_FLAG)
         hole.color = 0xAA0E1116.toInt()
-        canvas.drawCircle(r, r, RECORD_SIZE * 0.035f, hole)
+        canvas.drawCircle(r, r, bucket * 0.035f, hole)
         hole.color = 0x66FFFFFF
-        canvas.drawCircle(r, r, RECORD_SIZE * 0.018f, hole)
-        recordArt = out
-        recordKey = albumId
+        canvas.drawCircle(r, r, bucket * 0.018f, hole)
+        if (recordArts.size > 6) recordArts.clear()
+        recordArts[key] = out
         return out
     }
 
