@@ -303,6 +303,11 @@ def t_formats():
     for _ in range(4):
         if find(nodes(), text=ALBUM):
             break
+        if find(nodes(), desc="Albums") is not None:
+            tap(desc="Albums")
+            time.sleep(1)
+            if find(nodes(), text=ALBUM):
+                break
         back()
     tap(text=ALBUM, timeout=40)
     row = wait(text="tone96")
