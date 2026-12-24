@@ -1224,7 +1224,8 @@ private fun SpectrumGraph(bands: FloatArray, modifier: Modifier = Modifier) {
             val stroke = maxOf(2f, w / n * 0.62f)
             for (i in 0 until n) {
                 val x = w * (i + 0.5f) / n
-                val amp = bands[i].coerceIn(0f, 1f) * h * 0.44f
+                val raw = bands[i]
+                val amp = (if (raw.isFinite()) raw.coerceIn(0f, 1f) else 0f) * h * 0.44f
                 drawLine(brush, Offset(x, mid - amp), Offset(x, mid + amp), strokeWidth = stroke)
             }
         }

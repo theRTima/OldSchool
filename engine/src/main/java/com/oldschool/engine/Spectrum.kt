@@ -17,7 +17,7 @@ object Spectrum {
     private val im = FloatArray(N)
 
     fun analyze(pcm: ByteArray, len: Int, encoding: Int, channels: Int, out: FloatArray) {
-        val float = encoding == AudioFormat.ENCODING_PCM_FLOAT
+        val float = encoding == AudioFormat.ENCODING_PCM_FLOAT && floatUsable(pcm, len, channels)
         val bytesPerSample = if (float) 4 else 2
         val frameBytes = bytesPerSample * channels
         val frames = minOf(N, len / frameBytes)
@@ -59,9 +59,31 @@ object Spectrum {
             val db = 20f * kotlin.math.log10(mag + 1e-9f)
             val norm = ((db + 60f) / 60f).coerceIn(0f, 1f)
             val prev = out[b] * 0.78f
-            out[b] = maxOf(norm, prev)
+            val value = if (norm.isFinite()) norm else 0f
+            val tail = if (prev.isFinite()) prev else 0f
+            out[b] = maxOf(value, tail)
         }
         if (lnBins < 0) return
+    }
+
+    private fun floatUsable(pcm: ByteArray, len: Int, channels: Int): Boolean {
+        val stride = 4 * channels
+        val frames = minOf(N, len / stride)
+        if (frames < 64) return false
+        var energy = 0.0
+        for (i in 0 until frames) {
+            val o = i * stride
+            val f = Float.fromBits(
+                (pcm[o].toInt() and 0xFF) or
+                    ((pcm[o + 1].toInt() and 0xFF) shl 8) or
+                    ((pcm[o + 2].toInt() and 0xFF) shl 16) or
+                    ((pcm[o + 3].toInt() and 0xFF) shl 24)
+            )
+            if (!f.isFinite() || f > 1.5f || f < -1.5f) return false
+            energy += (f * f).toDouble()
+        }
+        val rms = sqrt(energy / frames)
+        return rms > 0.001 && rms < 1.2
     }
 
     private fun fft(re: FloatArray, im: FloatArray) {
