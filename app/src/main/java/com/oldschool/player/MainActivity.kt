@@ -104,6 +104,13 @@ private fun audioPermission(): String =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
+private fun requiredPermissions(): Array<String> {
+    val list = ArrayList<String>()
+    list.add(audioPermission())
+    if (Build.VERSION.SDK_INT >= 33) list.add(Manifest.permission.READ_MEDIA_IMAGES)
+    return list.toTypedArray()
+}
+
 private fun hasPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, audioPermission()) == PackageManager.PERMISSION_GRANTED
 
@@ -111,18 +118,18 @@ private fun hasPermission(context: Context): Boolean =
 fun App() {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasPermission(context)) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        granted = ok
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        granted = hasPermission(context)
     }
     LaunchedEffect(Unit) {
-        if (!granted) launcher.launch(audioPermission())
+        if (!granted) launcher.launch(requiredPermissions())
     }
     if (!granted) {
         Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("OldSchool needs access to your music")
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = { launcher.launch(audioPermission()) }) { Text("Allow") }
+                Button(onClick = { launcher.launch(requiredPermissions()) }) { Text("Allow") }
             }
         }
         return

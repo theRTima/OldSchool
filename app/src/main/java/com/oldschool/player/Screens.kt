@@ -164,7 +164,7 @@ fun AlbumsScreen(
                             .padding(6.dp)
                             .clickable { onOpen(a.path) }
                     ) {
-                        Cover(a.coverId, Modifier.fillMaxWidth().aspectRatio(1f), 512)
+                        Cover(a.coverId, Modifier.fillMaxWidth().aspectRatio(1f), 768)
                         Text(
                             a.title,
                             style = MaterialTheme.typography.bodySmall,
@@ -232,7 +232,7 @@ fun AlbumScreen(path: String) {
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Cover(a.coverId, Modifier.size(88.dp), 256)
+            Cover(a.coverId, Modifier.size(88.dp), 512)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(a.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -826,7 +826,7 @@ fun NowPlayingScreen() {
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f), 1024)
+            Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f), 1536)
         }
         Spacer(Modifier.height(12.dp))
         if (PlayerState.bitPerfect) {
