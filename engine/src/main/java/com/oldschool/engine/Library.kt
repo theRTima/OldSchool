@@ -1,6 +1,7 @@
 package com.oldschool.engine
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
 
@@ -35,23 +36,42 @@ object Library {
         return out
     }
 
+    @Volatile
+    var folders: List<String> = emptyList()
+
+    fun applyFolders(list: List<String>) {
+        folders = list.map { if (it.endsWith("/")) it else "$it/" }
+        invalidate()
+    }
+
     private fun queryTracks(context: Context): List<AudioFile> {
         val out = ArrayList<AudioFile>()
         val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.DATA,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DURATION
-        )
+        val projection = ArrayList<String>()
+        projection.add(MediaStore.Audio.Media._ID)
+        projection.add(MediaStore.Audio.Media.DATA)
+        projection.add(MediaStore.Audio.Media.TITLE)
+        projection.add(MediaStore.Audio.Media.ARTIST)
+        projection.add(MediaStore.Audio.Media.ALBUM)
+        projection.add(MediaStore.Audio.Media.ALBUM_ID)
+        projection.add(MediaStore.Audio.Media.DURATION)
+        projection.add(MediaStore.Audio.Media.SIZE)
+        projection.add(MediaStore.Audio.Media.MIME_TYPE)
+        if (Build.VERSION.SDK_INT >= 30) projection.add(MediaStore.Audio.Media.BITRATE)
+        if (Build.VERSION.SDK_INT >= 31) {
+            projection.add(MediaStore.Audio.AudioColumns.SAMPLERATE)
+            projection.add(MediaStore.Audio.AudioColumns.BITS_PER_SAMPLE)
+        }
         val selection = MediaStore.Audio.Media.IS_MUSIC + " != 0"
         val order = MediaStore.Audio.Media.TITLE + " COLLATE NOCASE"
-        context.contentResolver.query(uri, projection, selection, null, order)?.use { c ->
+        val filter = folders
+        context.contentResolver.query(uri, projection.toTypedArray(), selection, null, order)?.use { c ->
+            val iBitrate = c.getColumnIndex(MediaStore.Audio.Media.BITRATE)
+            val iRate = if (Build.VERSION.SDK_INT >= 31) c.getColumnIndex(MediaStore.Audio.AudioColumns.SAMPLERATE) else -1
+            val iBits = if (Build.VERSION.SDK_INT >= 31) c.getColumnIndex(MediaStore.Audio.AudioColumns.BITS_PER_SAMPLE) else -1
             while (c.moveToNext()) {
                 val path = c.getString(1) ?: continue
+                if (filter.isNotEmpty() && filter.none { path.startsWith(it) }) continue
                 out.add(
                     AudioFile(
                         id = c.getLong(0),
@@ -60,7 +80,12 @@ object Library {
                         artist = c.getString(3) ?: "",
                         album = c.getString(4) ?: "",
                         albumId = c.getLong(5),
-                        duration = c.getLong(6)
+                        duration = c.getLong(6),
+                        size = c.getLong(7),
+                        mime = c.getString(8) ?: "",
+                        bitrate = if (iBitrate >= 0) c.getInt(iBitrate) else 0,
+                        sampleRate = if (iRate >= 0) c.getInt(iRate) else 0,
+                        bits = if (iBits >= 0) c.getInt(iBits) else 0
                     )
                 )
             }

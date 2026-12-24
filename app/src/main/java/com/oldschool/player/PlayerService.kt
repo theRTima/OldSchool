@@ -149,6 +149,7 @@ class PlayerService : Service() {
         }
         volumeSkip = VolumeSkip(this, audioManager)
         volumeSkip?.start()
+        Library.applyFolders(Settings.folders(this))
         player.audioManager = audioManager
         player.nextProvider = { file -> nextFor(file) }
         player.listener = object : Player.Listener {

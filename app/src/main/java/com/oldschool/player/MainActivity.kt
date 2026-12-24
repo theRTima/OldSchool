@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Theme.mode = Settings.theme(this)
         Theme.accent = Settings.accent(this)
+        com.oldschool.engine.Library.applyFolders(Settings.folders(this))
         setContent {
             val view = LocalView.current
             val light = Theme.mode == Theme.LIGHT

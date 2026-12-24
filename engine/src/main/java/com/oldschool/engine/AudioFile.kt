@@ -7,5 +7,10 @@ data class AudioFile(
     val artist: String,
     val album: String,
     val albumId: Long,
-    val duration: Long
+    val duration: Long,
+    val size: Long = 0,
+    val bitrate: Int = 0,
+    val sampleRate: Int = 0,
+    val bits: Int = 0,
+    val mime: String = ""
 )

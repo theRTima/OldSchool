@@ -1,5 +1,9 @@
 package com.oldschool.player
 
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -520,6 +524,30 @@ fun SettingsScreen() {
     var volSkip by remember { mutableStateOf(Settings.volumeSkip(context)) }
     var keepAlive by remember { mutableStateOf(Settings.keepAlive(context)) }
     var sort by remember { mutableStateOf(Settings.trackSort(context)) }
+    var folders by remember { mutableStateOf(Settings.folders(context)) }
+    var rescan by remember { mutableStateOf(0) }
+    var counts by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val path = treeToPath(uri)
+            if (path != null && !folders.contains(path)) {
+                folders = folders + path
+                Settings.setFolders(context, folders)
+                Library.applyFolders(folders)
+                rescan++
+            }
+        }
+    }
+    LaunchedEffect(rescan) {
+        val text = withContext(Dispatchers.IO) {
+            if (rescan > 0) {
+                Library.applyFolders(Settings.folders(context))
+                Library.invalidate()
+            }
+            "${Library.tracks(context).size} tracks, ${Library.albums(context).size} albums"
+        }
+        counts = text
+    }
 
     Column(
         Modifier
@@ -545,6 +573,20 @@ fun SettingsScreen() {
         }
 
         Section("Library") {
+            ActionRow(R.drawable.ic_folder, "Music folders", if (folders.isEmpty()) "All folders" else "${folders.size} selected") {
+                picker.launch(null)
+            }
+            folders.forEach { f ->
+                FolderRow(f) {
+                    folders = folders.filter { it != f }
+                    Settings.setFolders(context, folders)
+                    Library.applyFolders(folders)
+                    rescan++
+                }
+            }
+            ActionRow(R.drawable.ic_refresh, "Rescan library", counts) {
+                rescan++
+            }
             ChoiceRow(R.drawable.ic_grid, "Album view", listOf("List", "Grid"), view) { v ->
                 view = v
                 Settings.setView(context, v)
@@ -742,6 +784,16 @@ fun NowPlayingScreen() {
             Text("Nothing playing")
             return
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_STOP) }, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_stop),
+                    contentDescription = "Stop",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         Box(
             Modifier
                 .weight(1f)
@@ -768,6 +820,15 @@ fun NowPlayingScreen() {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        val info = trackInfo(t)
+        if (info.isNotEmpty()) {
+            Text(
+                info,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         Spacer(Modifier.height(8.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
         Slider(
@@ -810,15 +871,118 @@ fun NowPlayingScreen() {
             IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_NEXT) }, modifier = Modifier.size(52.dp)) {
                 Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next", modifier = Modifier.size(34.dp))
             }
-            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_STOP) }, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_stop),
-                    contentDescription = "Stop",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun ActionRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun FolderRow(path: String, onRemove: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 48.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            path,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(onClick = onRemove) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = "Remove folder",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+private fun treeToPath(uri: Uri): String? {
+    try {
+        val docId = DocumentsContract.getTreeDocumentId(uri)
+        val parts = docId.split(":", limit = 2)
+        if (parts.size == 2) {
+            val volume = parts[0]
+            val rest = parts[1]
+            val base = if (volume.equals("primary", true)) "/storage/emulated/0" else "/storage/$volume"
+            return if (rest.isEmpty()) base else "$base/$rest"
+        }
+    } catch (e: Exception) {
+    }
+    return null
+}
+
+fun trackInfo(t: AudioFile): String {
+    val parts = ArrayList<String>()
+    if (t.size > 0) parts.add(formatSize(t.size))
+    if (t.sampleRate > 0) parts.add(formatRate(t.sampleRate))
+    if (t.bits > 0) parts.add("${t.bits} bit")
+    if (t.bitrate > 0) parts.add("${t.bitrate / 1000} kbps")
+    val fmt = formatName(t)
+    if (fmt.isNotEmpty()) parts.add(fmt)
+    return parts.joinToString("  ·  ")
+}
+
+fun formatSize(bytes: Long): String {
+    val mb = bytes / 1048576.0
+    if (mb >= 1.0) return "%.1f MB".format(mb)
+    return "${bytes / 1024} KB"
+}
+
+fun formatRate(rate: Int): String {
+    val s = if (rate % 1000 == 0) "${rate / 1000}" else "%.1f".format(rate / 1000.0)
+    return "$s kHz"
+}
+
+fun formatName(t: AudioFile): String {
+    val m = t.mime.lowercase()
+    val ext = t.path.substringAfterLast('.', "").lowercase()
+    return when {
+        m.contains("flac") || ext == "flac" -> "FLAC"
+        m.contains("mpeg") || ext == "mp3" -> "MP3"
+        m.contains("opus") || ext == "opus" -> "OPUS"
+        m.contains("ogg") || m.contains("vorbis") || ext == "ogg" || ext == "oga" -> "OGG"
+        m.contains("mp4") || m.contains("m4a") || ext == "m4a" || ext == "m4b" -> "M4A"
+        m.contains("aac") -> "AAC"
+        m.contains("wav") || ext == "wav" -> "WAV"
+        ext.isNotEmpty() -> ext.uppercase()
+        else -> ""
     }
 }

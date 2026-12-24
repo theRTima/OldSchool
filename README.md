@@ -11,6 +11,11 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
   year (parsed from `Artist [Year] - Album` folder names).
 - All tracks list with sorting (title, artist, album, length) that cycles on header tap, search
   screen, queue and playlists.
+- Music folders: pick folders with the system folder chooser, remove them again, and rescan the
+  library from Settings (the scan is cached for 30 s). With no folder chosen the whole library
+  is scanned.
+- Now playing shows the track format line: file size, sample rate, bit depth, bitrate and
+  container (e.g. "10.2 MB · 44.1 kHz · 16 bit · 1000 kbps · FLAC").
 - Queue: long-press a track for Play next / Add to queue; the queue is cleared from the menu.
 - Playlists: create one from the long-press menu of any track, add tracks, play, option to
   restore the playlist session.

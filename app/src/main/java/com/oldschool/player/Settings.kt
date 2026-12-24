@@ -11,6 +11,21 @@ object Settings {
 
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    fun folders(c: Context): List<String> {
+        val raw = prefs(c).getString("folders", null) ?: return emptyList()
+        val out = ArrayList<String>()
+        try {
+            val a = org.json.JSONArray(raw)
+            for (i in 0 until a.length()) out.add(a.optString(i))
+        } catch (e: Exception) {
+        }
+        return out.filter { it.isNotEmpty() }
+    }
+
+    fun setFolders(c: Context, list: List<String>) {
+        prefs(c).edit().putString("folders", org.json.JSONArray(list).toString()).apply()
+    }
+
     fun theme(c: Context) = prefs(c).getInt("theme", 0)
     fun setTheme(c: Context, v: Int) = prefs(c).edit().putInt("theme", v).apply()
 
