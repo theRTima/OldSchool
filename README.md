@@ -57,6 +57,10 @@ Needs JDK 17+ and the Android SDK (compileSdk 37.2, build-tools 36+).
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every push to `main`
+and on pull requests; the APK is attached to the run as the `OldSchool-debug` artifact. Pushing
+a `v*` tag also creates a release with the APK attached.
+
 ## Layout
 
 - `engine/src/main/java/com/oldschool/engine/`
