@@ -145,7 +145,7 @@ fun AlbumsScreen(
                             .padding(6.dp)
                             .clickable { onOpen(a.path) }
                     ) {
-                        Cover(a.coverId, Modifier.fillMaxWidth().aspectRatio(1f))
+                        Cover(a.coverId, Modifier.fillMaxWidth().aspectRatio(1f), 512)
                         Text(
                             a.title,
                             style = MaterialTheme.typography.bodySmall,
@@ -173,7 +173,7 @@ fun AlbumsScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Cover(a.coverId, Modifier.size(56.dp))
+                        Cover(a.coverId, Modifier.size(56.dp), 128)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(a.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -213,7 +213,7 @@ fun AlbumScreen(path: String) {
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Cover(a.coverId, Modifier.size(88.dp))
+            Cover(a.coverId, Modifier.size(88.dp), 256)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(a.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -800,7 +800,7 @@ fun NowPlayingScreen() {
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f))
+            Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f), 1024)
         }
         Spacer(Modifier.height(12.dp))
         if (PlayerState.bitPerfect) {
@@ -952,8 +952,11 @@ private fun treeToPath(uri: Uri): String? {
 fun trackInfo(t: AudioFile): String {
     val parts = ArrayList<String>()
     if (t.size > 0) parts.add(formatSize(t.size))
-    if (t.sampleRate > 0) parts.add(formatRate(t.sampleRate))
-    if (t.bits > 0) parts.add("${t.bits} bit")
+    val current = PlayerState.track?.id == t.id
+    val rate = if (t.sampleRate > 0) t.sampleRate else if (current) PlayerState.rate else 0
+    if (rate > 0) parts.add(formatRate(rate))
+    val bits = if (t.bits > 0) t.bits else if (current) PlayerState.bits else 0
+    if (bits > 0) parts.add("$bits bit")
     if (t.bitrate > 0) parts.add("${t.bitrate / 1000} kbps")
     val fmt = formatName(t)
     if (fmt.isNotEmpty()) parts.add(fmt)

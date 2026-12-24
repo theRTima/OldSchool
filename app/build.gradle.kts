@@ -12,13 +12,26 @@ android {
         applicationId = "com.oldschool.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 5
+        versionName = "0.5.0"
+    }
+
+    signingConfigs {
+        create("shared") {
+            storeFile = rootProject.file("keystore/debug.jks")
+            storePassword = "oldschool"
+            keyAlias = "oldschool"
+            keyPassword = "oldschool"
+        }
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("shared")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("shared")
         }
     }
 

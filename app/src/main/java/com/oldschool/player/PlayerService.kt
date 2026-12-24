@@ -151,10 +151,10 @@ class PlayerService : Service() {
         volumeSkip?.start()
         Library.applyFolders(Settings.folders(this))
         player.audioManager = audioManager
-        player.nextProvider = { file -> nextFor(file) }
+        player.nextProvider = { file -> nextForOnMain(file) }
         player.listener = object : Player.Listener {
             override fun onTrackStarted(file: AudioFile, sampleRate: Int, channels: Int) {
-                handler.post { onStarted(file) }
+                handler.post { onStarted(file, sampleRate) }
             }
 
             override fun onTrackEnded(file: AudioFile) {
@@ -282,7 +282,27 @@ class PlayerService : Service() {
         }
     }
 
-    private fun onStarted(file: AudioFile) {
+    private fun nextForOnMain(file: AudioFile): AudioFile? {
+        if (Looper.myLooper() == Looper.getMainLooper()) return nextFor(file)
+        var result: AudioFile? = null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val posted = handler.post {
+            try {
+                result = nextFor(file)
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!posted) return null
+        try {
+            latch.await(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+        }
+        return result
+    }
+
+    private fun onStarted(file: AudioFile, rate: Int) {
+        PlayerState.rate = rate
         val found = playlist.indexOfFirst { it.path == file.path }
         if (found >= 0) index = found
         keepAliveIfNeeded()
@@ -297,9 +317,11 @@ class PlayerService : Service() {
             cover = null
             Thread({
                 val c = Covers.load(this, file.albumId, 512)
+                val b = if (file.bits > 0) 0 else com.oldschool.engine.Probe.bits(file.path)
                 handler.post {
                     if (coverFor == file.albumId) {
                         cover = c
+                        PlayerState.bits = b
                         updateSession(file)
                         publish()
                     }

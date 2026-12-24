@@ -156,11 +156,11 @@ fun App() {
 }
 
 @Composable
-fun Cover(albumId: Long, modifier: Modifier = Modifier) {
+fun Cover(albumId: Long, modifier: Modifier = Modifier, sizePx: Int = 256) {
     val context = LocalContext.current
-    var bmp by remember(albumId) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(albumId) {
-        bmp = withContext(Dispatchers.IO) { Covers.load(context, albumId, 256) }
+    var bmp by remember(albumId, sizePx) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(albumId, sizePx) {
+        bmp = withContext(Dispatchers.IO) { Covers.load(context, albumId, sizePx) }
     }
     Box(
         modifier
@@ -226,7 +226,7 @@ fun MiniPlayer(onOpen: () -> Unit) {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Cover(track.albumId, Modifier.size(40.dp))
+            Cover(track.albumId, Modifier.size(40.dp), 128)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
