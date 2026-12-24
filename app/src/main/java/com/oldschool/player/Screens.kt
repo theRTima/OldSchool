@@ -79,7 +79,59 @@ import com.oldschool.engine.Covers
 import com.oldschool.engine.Spectrum
 
 @Composable
+fun AppTopBar(
+    current: String,
+    onAlbums: () -> Unit,
+    onTracks: () -> Unit,
+    onSearch: () -> Unit,
+    onPlaylists: () -> Unit,
+    onServers: () -> Unit,
+    onSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    val bar = Settings.topBar(context)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        for (key in bar) {
+            val tint = if (key == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            when (key) {
+                Settings.BAR_ALBUMS -> IconButton(onClick = onAlbums) {
+                    Icon(painterResource(R.drawable.ic_album), contentDescription = "Albums", tint = tint)
+                }
+                Settings.BAR_TRACKS -> IconButton(onClick = onTracks) {
+                    Icon(painterResource(R.drawable.ic_list), contentDescription = "Tracks", tint = tint)
+                }
+                Settings.BAR_SEARCH -> IconButton(onClick = onSearch) {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = "Search", tint = tint)
+                }
+                Settings.BAR_PLAYLISTS -> IconButton(onClick = onPlaylists) {
+                    Icon(painterResource(R.drawable.ic_playlist_add), contentDescription = "Playlists", tint = tint)
+                }
+                Settings.BAR_SERVERS -> IconButton(onClick = onServers) {
+                    Icon(painterResource(R.drawable.ic_servers), contentDescription = "Servers", tint = tint)
+                }
+                Settings.BAR_SETTINGS -> IconButton(onClick = onSettings) {
+                    Icon(painterResource(R.drawable.ic_tune), contentDescription = "Settings", tint = tint)
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        if (PlayerState.queueSize > 0) {
+            IconButton(onClick = { PlayerService.instance?.clearQueue() }) {
+                Icon(painterResource(R.drawable.ic_queue_music), contentDescription = "Clear queue")
+            }
+        }
+    }
+}
+
+@Composable
 fun AlbumsScreen(
+    tab: Int,
+    onTab: (Int) -> Unit,
     onOpen: (String) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
@@ -87,59 +139,22 @@ fun AlbumsScreen(
     onServers: () -> Unit
 ) {
     val context = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
     var view by remember { mutableStateOf(Settings.view(context)) }
     var cols by remember { mutableStateOf(Settings.gridCols(context)) }
-    var bar by remember { mutableStateOf(Settings.topBar(context)) }
     LaunchedEffect(Unit) {
-        bar = Settings.topBar(context)
         albums = withContext(Dispatchers.IO) { Library.albums(context) }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for (key in bar) {
-                when (key) {
-                    Settings.BAR_ALBUMS -> IconButton(onClick = { tab = 0 }) {
-                        Icon(
-                            painterResource(R.drawable.ic_album),
-                            contentDescription = "Albums",
-                            tint = if (tab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Settings.BAR_TRACKS -> IconButton(onClick = { tab = 1 }) {
-                        Icon(
-                            painterResource(R.drawable.ic_list),
-                            contentDescription = "Tracks",
-                            tint = if (tab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Settings.BAR_SEARCH -> IconButton(onClick = onSearch) {
-                        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search")
-                    }
-                    Settings.BAR_PLAYLISTS -> IconButton(onClick = onPlaylists) {
-                        Icon(painterResource(R.drawable.ic_playlist_add), contentDescription = "Playlists")
-                    }
-                    Settings.BAR_SERVERS -> IconButton(onClick = onServers) {
-                        Icon(painterResource(R.drawable.ic_servers), contentDescription = "Servers")
-                    }
-                    Settings.BAR_SETTINGS -> IconButton(onClick = onSettings) {
-                        Icon(painterResource(R.drawable.ic_tune), contentDescription = "Settings")
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            if (PlayerState.queueSize > 0) {
-                IconButton(onClick = { PlayerService.instance?.clearQueue() }) {
-                    Icon(painterResource(R.drawable.ic_queue_music), contentDescription = "Clear queue")
-                }
-            }
-        }
+        AppTopBar(
+            current = if (tab == 0) Settings.BAR_ALBUMS else Settings.BAR_TRACKS,
+            onAlbums = { onTab(0) },
+            onTracks = { onTab(1) },
+            onSearch = onSearch,
+            onPlaylists = onPlaylists,
+            onServers = onServers,
+            onSettings = onSettings
+        )
         Row(
             Modifier
                 .fillMaxWidth()

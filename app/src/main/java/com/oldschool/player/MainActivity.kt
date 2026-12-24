@@ -136,6 +136,7 @@ fun App() {
         return
     }
     val stack = remember { mutableStateListOf<Screen>(Screen.Albums) }
+    var rootTab by remember { mutableStateOf(0) }
     BackHandler(enabled = stack.size > 1) { stack.removeAt(stack.lastIndex) }
     LaunchedEffect(Unit) {
         if (PlayerService.instance == null && Settings.hasSession(context)) {
@@ -146,6 +147,8 @@ fun App() {
         Box(Modifier.weight(1f)) {
             when (val s = stack.last()) {
                 Screen.Albums -> AlbumsScreen(
+                    tab = rootTab,
+                    onTab = { rootTab = it },
                     onOpen = { stack.add(Screen.AlbumDetail(it)) },
                     onSearch = { stack.add(Screen.Search) },
                     onSettings = { stack.add(Screen.Settings) },
@@ -156,7 +159,18 @@ fun App() {
                 Screen.Search -> SearchScreen()
                 Screen.Settings -> SettingsScreen()
                 Screen.NowPlaying -> NowPlayingScreen()
-                Screen.Servers -> ServersScreen()
+                Screen.Servers -> Column(Modifier.fillMaxSize()) {
+                    AppTopBar(
+                        current = Settings.BAR_SERVERS,
+                        onAlbums = { rootTab = 0; stack.clear(); stack.add(Screen.Albums) },
+                        onTracks = { rootTab = 1; stack.clear(); stack.add(Screen.Albums) },
+                        onSearch = { stack.add(Screen.Search) },
+                        onPlaylists = { stack.add(Screen.Playlists) },
+                        onServers = { },
+                        onSettings = { stack.add(Screen.Settings) }
+                    )
+                    ServersScreen()
+                }
                 Screen.Playlists -> PlaylistsScreen(onOpen = { stack.add(Screen.PlaylistDetail(it)) })
                 is Screen.PlaylistDetail -> PlaylistScreen(s.id)
             }
