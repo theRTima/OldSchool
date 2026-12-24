@@ -21,6 +21,7 @@ import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import androidx.media.VolumeProviderCompat
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.core.content.ContextCompat
@@ -104,6 +105,7 @@ class PlayerService : Service() {
     private var coverFor: Long = -1
     private var volumeSkip: VolumeSkip? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var remoteVolume: VolumeProviderCompat? = null
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -307,6 +309,8 @@ class PlayerService : Service() {
 
     private fun onStarted(file: AudioFile, rate: Int) {
         PlayerState.rate = rate
+        Dac.refresh(this)
+        updateVolumeControl()
         val found = playlist.indexOfFirst { it.path == file.path }
         if (found >= 0) index = found
         keepAliveIfNeeded()
@@ -532,6 +536,33 @@ class PlayerService : Service() {
     private fun saveSession() {
         val t = playlist.getOrNull(index) ?: return
         Settings.saveSession(this, srcAlbum, srcAll, srcQuery, srcPlaylist, index, t.path, player.positionMs())
+    }
+
+    private fun updateVolumeControl() {
+        if (Dac.present && Dac.supported && Dac.steps() > 0) {
+            val steps = Dac.steps()
+            val current = (Dac.fraction() * steps).toInt().coerceIn(0, steps)
+            val vp = object : VolumeProviderCompat(
+                VolumeProviderCompat.VOLUME_CONTROL_ABSOLUTE, steps, current
+            ) {
+                override fun onSetVolumeTo(volume: Int) {
+                    val v = volume.coerceIn(0, steps)
+                    Dac.setFraction(this@PlayerService, v.toFloat() / steps)
+                    currentVolume = v
+                }
+
+                override fun onAdjustVolume(direction: Int) {
+                    val v = (currentVolume + direction).coerceIn(0, steps)
+                    Dac.setFraction(this@PlayerService, v.toFloat() / steps)
+                    currentVolume = v
+                }
+            }
+            remoteVolume = vp
+            session.setPlaybackToRemote(vp)
+        } else if (remoteVolume != null) {
+            remoteVolume = null
+            session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
+        }
     }
 
     private fun keepAliveIfNeeded() {

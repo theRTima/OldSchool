@@ -1,5 +1,7 @@
 package com.oldschool.player
 
+import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oldschool.engine.Album
@@ -64,6 +67,7 @@ import com.oldschool.engine.AudioFile
 import com.oldschool.engine.Library
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 @Composable
 fun AlbumsScreen(
@@ -860,6 +864,8 @@ fun NowPlayingScreen() {
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
+        Spacer(Modifier.height(4.dp))
+        DacPanel()
         Spacer(Modifier.height(8.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
         Slider(
@@ -992,4 +998,82 @@ fun trackInfo(t: AudioFile): String {
     val fmt = formatName(t)
     if (fmt.isNotEmpty()) parts.add(fmt)
     return parts.joinToString("  ·  ")
+}
+
+@Composable
+private fun DacPanel() {
+    if (!Dac.present) return
+    val context = LocalContext.current
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    if (am == null) return
+    var phone by remember { mutableStateOf(am.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    val phoneMax = remember { am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    LaunchedEffect(Unit) { Dac.refresh(context, context as? android.app.Activity) }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painterResource(R.drawable.ic_volume),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "DAC · ${Dac.name}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (Dac.supported) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("DAC", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(42.dp))
+                    Slider(
+                        value = Dac.fraction(),
+                        onValueChange = { Dac.setFraction(context, it) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        Dac.db(),
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(62.dp)
+                    )
+                }
+            } else {
+                Text(
+                    "DAC volume is not remote controllable",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Phone", style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(42.dp))
+                Slider(
+                    value = phone.toFloat(),
+                    valueRange = 0f..phoneMax.toFloat(),
+                    onValueChange = { v ->
+                        phone = v.roundToInt().coerceIn(0, phoneMax)
+                        try {
+                            am.setStreamVolume(AudioManager.STREAM_MUSIC, phone, 0)
+                        } catch (e: Exception) {
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "${phone * 100 / phoneMax}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.width(62.dp)
+                )
+            }
+        }
+    }
 }
