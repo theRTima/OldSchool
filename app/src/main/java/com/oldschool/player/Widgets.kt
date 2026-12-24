@@ -16,7 +16,7 @@ import com.oldschool.engine.Covers
 
 object Widgets {
     private const val ART_SIZE = 192
-    private const val RECORD_SIZE = 256
+    private const val RECORD_SIZE = 384
     private const val RECORD_STEP = 15f
 
     private var artBitmap: Bitmap? = null
@@ -111,15 +111,11 @@ object Widgets {
     private fun updateRecord(ctx: Context, m: AppWidgetManager) {
         val ids = ids(m, ctx, WidgetRecordProvider::class.java)
         if (ids.isEmpty()) return
-        val light = Theme.mode == Theme.LIGHT
-        val ink = if (light) 0xFF14161A.toInt() else 0xFFE7EAF0.toInt()
+        val ink = 0xFFFFFFFF.toInt()
         val t = PlayerState.track
         val rv = RemoteViews(ctx.packageName, R.layout.widget_record)
         rv.setTextViewText(R.id.widget_title, t?.title ?: ctx.getString(R.string.app_name))
         rv.setTextColor(R.id.widget_title, ink)
-        rv.setInt(R.id.widget_root, "setBackgroundResource", if (light) R.drawable.widget_disc_light else R.drawable.widget_disc_dark)
-        rv.setInt(R.id.widget_play, "setBackgroundResource", if (light) R.drawable.widget_btn_squircle_light else R.drawable.widget_btn_squircle_dark)
-        rv.setInt(R.id.widget_next, "setBackgroundResource", if (light) R.drawable.widget_btn_circle_light else R.drawable.widget_btn_circle_dark)
         rv.setImageViewResource(R.id.widget_play, if (PlayerState.playing) R.drawable.ic_pause else R.drawable.ic_play)
         rv.setInt(R.id.widget_play, "setColorFilter", accentColor())
         rv.setInt(R.id.widget_next, "setColorFilter", ink)
