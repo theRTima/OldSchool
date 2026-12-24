@@ -6,9 +6,10 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
 
 ## Status — 0.5.0-dev
 
-- Albums from the device library (MediaStore) as a list or a grid with covers, 2–4 per row; the
-  list/grid toggle is a button in the top bar. Album page with cover, artist, album title and
-  year (parsed from `Artist [Year] - Album` folder names).
+- Library screen with two tabs: Albums and Tracks. Albums as a list or a grid with covers, 2–4
+  per row; the list/grid toggle is a button in the top bar. Album page with cover, artist, album
+  title, year (parsed from `Artist [Year] - Album` folder names) and a shuffle button; the
+  Tracks tab has its own shuffle button that plays the whole library shuffled.
 - All tracks list with sorting (title, artist, album, length) that cycles on header tap, search
   screen, queue and playlists.
 - Music folders: pick folders with the system folder chooser, remove them again, and rescan the
@@ -27,8 +28,11 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
   a new output and lets the service continue.
 - Playback service: foreground notification with controls, media session, audio focus, headset
   buttons, wake lock, repeat off/all/one, shuffle.
-- Now playing screen: cover, title, artist, seek bar, prev / play / next / stop, and a
-  "Bit-perfect" chip when the direct path is active. Controls are icon buttons throughout.
+- Now playing screen: cover, title, artist, seek bar, prev / play / next / stop, a "Bit-perfect"
+  chip when the direct path is active, and an output line showing the actual routed device
+  ("Output: USB DAC · <name>", "Speaker", "Bluetooth · <name>", …) taken from
+  `AudioTrack.getRoutedDevice()` and updated when the route changes. Controls are icon buttons
+  throughout.
 - Volume buttons: hold to skip; double press with the screen off (option).
 - Settings: card sections with icons — Appearance (theme: Dark / Black / Light, six accent
   colours), Library (album view, covers per row, track sort), Playback (shuffle, repeat, volume
