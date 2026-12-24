@@ -39,6 +39,12 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
   stream them. Files are read over HTTP range requests through a `MediaDataSource`, so remote
   tracks decode, seek and auto-advance like local ones; the stream asks for `format=raw` to keep
   the original quality. Remote covers load through the same image cache.
+- MPD remote: a second tab in the Servers screen controls a Music Player Daemon on a computer
+  over TCP 6600 — connect by host/port (remembered), see what is playing with state, elapsed
+  and duration, play/pause/next/previous/stop, a volume slider, and browse the MPD library
+  folder by folder to start any track. Playback stays on the MPD machine.
+- Network discovery: "Find servers on network" scans the current subnet for Subsonic servers on
+  port 4533 and MPD servers on port 6600 and fills in the found host/URL.
 - USB DAC: when a USB audio device is connected, Now Playing shows a small DAC panel with the
   DAC's hardware volume (UAC Feature Unit volume through USB control transfers, dB readout) and
   the phone media volume; the media session is switched to remote volume so the volume keys
