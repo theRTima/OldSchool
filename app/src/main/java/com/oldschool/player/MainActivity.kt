@@ -247,8 +247,3 @@ fun MiniPlayer(onOpen: () -> Unit) {
         }
     }
 }
-
-fun formatDuration(ms: Long): String {
-    val total = ms / 1000
-    return "%d:%02d".format(total / 60, total % 60)
-}

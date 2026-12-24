@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oldschool.engine.Album
@@ -661,6 +663,7 @@ private fun ToggleRow(icon: Int, title: String, checked: Boolean, onChange: (Boo
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable { onChange(!checked) }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -672,7 +675,7 @@ private fun ToggleRow(icon: Int, title: String, checked: Boolean, onChange: (Boo
         )
         Spacer(Modifier.width(12.dp))
         Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -742,6 +745,7 @@ private fun AccentRow() {
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(Color(a.color))
+                        .semantics { contentDescription = "Accent ${a.name}" }
                         .clickable {
                             Theme.accent = i
                             Settings.setAccent(context, i)
@@ -961,31 +965,4 @@ fun trackInfo(t: AudioFile): String {
     val fmt = formatName(t)
     if (fmt.isNotEmpty()) parts.add(fmt)
     return parts.joinToString("  ·  ")
-}
-
-fun formatSize(bytes: Long): String {
-    val mb = bytes / 1048576.0
-    if (mb >= 1.0) return "%.1f MB".format(mb)
-    return "${bytes / 1024} KB"
-}
-
-fun formatRate(rate: Int): String {
-    val s = if (rate % 1000 == 0) "${rate / 1000}" else "%.1f".format(rate / 1000.0)
-    return "$s kHz"
-}
-
-fun formatName(t: AudioFile): String {
-    val m = t.mime.lowercase()
-    val ext = t.path.substringAfterLast('.', "").lowercase()
-    return when {
-        m.contains("flac") || ext == "flac" -> "FLAC"
-        m.contains("mpeg") || ext == "mp3" -> "MP3"
-        m.contains("opus") || ext == "opus" -> "OPUS"
-        m.contains("ogg") || m.contains("vorbis") || ext == "ogg" || ext == "oga" -> "OGG"
-        m.contains("mp4") || m.contains("m4a") || ext == "m4a" || ext == "m4b" -> "M4A"
-        m.contains("aac") -> "AAC"
-        m.contains("wav") || ext == "wav" -> "WAV"
-        ext.isNotEmpty() -> ext.uppercase()
-        else -> ""
-    }
 }
