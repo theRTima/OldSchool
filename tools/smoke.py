@@ -203,6 +203,10 @@ def t_play():
     tap_node(tones[0])
     wait(contains="kHz")
     wait(contains="Output:")
+    tap(desc="Cover")
+    wait(desc="Close graph")
+    tap(desc="Close graph")
+    wait(contains="kHz")
 
 
 @step("transport buttons")
@@ -234,25 +238,26 @@ def t_search():
     type_text("tone")
     wait(text="tone")
     back()
-    if not find(nodes(), desc="Menu"):
+    if not find(nodes(), desc="Albums"):
         back()
 
 
 @step("tracks tab and sort")
 def t_tracks():
-    tap(text="Tracks")
+    tap(desc="Tracks")
     wait(contains="Sort:")
     wait(desc="Shuffle tracks")
     tap(contains="Sort:")
     tap(contains="Sort:")
-    tap(text="Albums")
+    tap(desc="Albums")
 
 
 @step("settings: themes and accents")
 def t_settings():
-    tap(desc="Menu")
-    tap(text="Settings")
+    tap(desc="Settings")
     wait(text="Appearance")
+    n = scroll_until(text="Top bar")
+    assert n is not None, "Top bar section missing"
     for chip in ("Light", "Black", "Dark"):
         tap_scrolled(text=chip)
     for accent in ("Accent Blue", "Accent Green", "Accent Orange"):
@@ -271,7 +276,7 @@ def t_settings():
 
 @step("playlist create and play")
 def t_playlist():
-    tap(text="Tracks")
+    tap(desc="Tracks")
     row = wait(text="tone")
     long_press(row)
     tap(text="Add to playlist")
@@ -281,8 +286,7 @@ def t_playlist():
     type_text("Smoke")
     tap(text="Create and add")
     time.sleep(1)
-    tap(desc="Menu")
-    tap(text="Playlists")
+    tap(desc="Playlists")
     wait(text="Smoke")
     tap(text="Smoke")
     wait(text="tone")

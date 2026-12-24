@@ -34,6 +34,12 @@ import com.oldschool.engine.Player
 class PlayerService : Service() {
 
     companion object {
+        fun setVisualizer(on: Boolean) {
+            instance?.player?.visualizerEnabled = on
+        }
+
+        fun spectrum(): FloatArray = instance?.player?.spectrum() ?: FloatArray(64)
+
         const val ACTION_PLAY = "com.oldschool.player.PLAY"
         const val ACTION_TOGGLE = "com.oldschool.player.TOGGLE"
         const val ACTION_NEXT = "com.oldschool.player.NEXT"

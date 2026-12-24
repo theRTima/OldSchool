@@ -181,7 +181,7 @@ fun Cover(albumId: Long, modifier: Modifier = Modifier, sizePx: Int = 256) {
         if (b != null) {
             Image(
                 bitmap = b.asImageBitmap(),
-                contentDescription = null,
+                contentDescription = "Cover",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )

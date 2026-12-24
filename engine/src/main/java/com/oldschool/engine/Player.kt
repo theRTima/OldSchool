@@ -32,6 +32,13 @@ class Player {
     var outputType: Int = -1
 
     @Volatile
+    var visualizerEnabled = false
+
+    private val bands = FloatArray(Spectrum.BANDS)
+
+    fun spectrum(): FloatArray = bands
+
+    @Volatile
     var outputName: String = ""
 
     private fun bindRouting(out: AudioTrack) {
@@ -46,7 +53,22 @@ class Player {
         try {
             val dev = out.routedDevice ?: return
             outputType = dev.type
-            outputName = dev.productName?.toString() ?: ""
+            var n = dev.productName?.toString() ?: ""
+            if (n.isBlank()) {
+                try {
+                    val am = audioManager
+                    if (am != null) {
+                        for (d in am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                            if (d.type == dev.type && !d.productName.isNullOrBlank()) {
+                                n = d.productName.toString()
+                                break
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                }
+            }
+            outputName = n
         } catch (e: Exception) {
         }
     }
@@ -194,6 +216,12 @@ class Player {
                     out.play()
                 }
                 val n = decoder.read(buf)
+                if (n > 0 && visualizerEnabled) {
+                    try {
+                        Spectrum.analyze(buf, n, decoder.encoding, decoder.channels, bands)
+                    } catch (e: Exception) {
+                    }
+                }
                 if (n < 0) {
                     val next = nextProvider?.invoke(current)
                     if (next == null || stopRequested) {

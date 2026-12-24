@@ -9,7 +9,23 @@ object Settings {
     const val REPEAT_ALL = 1
     const val REPEAT_ONE = 2
 
+    const val BAR_ALBUMS = "albums"
+    const val BAR_TRACKS = "tracks"
+    const val BAR_SEARCH = "search"
+    const val BAR_PLAYLISTS = "playlists"
+    const val BAR_SETTINGS = "settings"
+    val barDefault = listOf(BAR_ALBUMS, BAR_TRACKS, BAR_SEARCH, BAR_PLAYLISTS, BAR_SETTINGS)
+
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    fun topBar(c: Context): List<String> {
+        val raw = prefs(c).getString("top_bar", null) ?: return barDefault
+        val out = raw.split(",").filter { it in barDefault }
+        return out
+    }
+
+    fun setTopBar(c: Context, list: List<String>) =
+        prefs(c).edit().putString("top_bar", list.joinToString(",")).apply()
 
     fun folders(c: Context): List<String> {
         val raw = prefs(c).getString("folders", null) ?: return emptyList()

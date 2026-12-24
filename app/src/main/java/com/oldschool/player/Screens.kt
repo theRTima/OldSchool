@@ -68,6 +68,12 @@ import com.oldschool.engine.Library
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import kotlinx.coroutines.delay
+import com.oldschool.engine.Spectrum
 
 @Composable
 fun AlbumsScreen(
@@ -81,14 +87,51 @@ fun AlbumsScreen(
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
     var view by remember { mutableStateOf(Settings.view(context)) }
     var cols by remember { mutableStateOf(Settings.gridCols(context)) }
-    var menu by remember { mutableStateOf(false) }
+    var bar by remember { mutableStateOf(Settings.topBar(context)) }
     LaunchedEffect(Unit) {
+        bar = Settings.topBar(context)
         albums = withContext(Dispatchers.IO) { Library.albums(context) }
     }
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Albums") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Tracks") })
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (key in bar) {
+                when (key) {
+                    Settings.BAR_ALBUMS -> IconButton(onClick = { tab = 0 }) {
+                        Icon(
+                            painterResource(R.drawable.ic_album),
+                            contentDescription = "Albums",
+                            tint = if (tab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Settings.BAR_TRACKS -> IconButton(onClick = { tab = 1 }) {
+                        Icon(
+                            painterResource(R.drawable.ic_list),
+                            contentDescription = "Tracks",
+                            tint = if (tab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Settings.BAR_SEARCH -> IconButton(onClick = onSearch) {
+                        Icon(painterResource(R.drawable.ic_search), contentDescription = "Search")
+                    }
+                    Settings.BAR_PLAYLISTS -> IconButton(onClick = onPlaylists) {
+                        Icon(painterResource(R.drawable.ic_playlist_add), contentDescription = "Playlists")
+                    }
+                    Settings.BAR_SETTINGS -> IconButton(onClick = onSettings) {
+                        Icon(painterResource(R.drawable.ic_tune), contentDescription = "Settings")
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (PlayerState.queueSize > 0) {
+                IconButton(onClick = { PlayerService.instance?.clearQueue() }) {
+                    Icon(painterResource(R.drawable.ic_queue_music), contentDescription = "Clear queue")
+                }
+            }
         }
         Row(
             Modifier
@@ -119,36 +162,6 @@ fun AlbumsScreen(
                     PlayerService.command(context, PlayerService.ACTION_PLAY, index = 0, all = true, shuffle = true)
                 }) {
                     Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Shuffle tracks")
-                }
-            }
-            IconButton(onClick = onSearch) {
-                Icon(painterResource(R.drawable.ic_search), contentDescription = "Search")
-            }
-            Box {
-                IconButton(onClick = { menu = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Menu")
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Playlists") },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_playlist_add), null) },
-                        onClick = { menu = false; onPlaylists() }
-                    )
-                    if (PlayerState.queueSize > 0) {
-                        DropdownMenuItem(
-                            text = { Text("Clear queue (${PlayerState.queueSize})") },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_queue_music), null) },
-                            onClick = {
-                                menu = false
-                                PlayerService.instance?.clearQueue()
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Settings") },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_tune), null) },
-                        onClick = { menu = false; onSettings() }
-                    )
                 }
             }
         }
@@ -549,6 +562,7 @@ fun SettingsScreen() {
     var keepAlive by remember { mutableStateOf(Settings.keepAlive(context)) }
     var sort by remember { mutableStateOf(Settings.trackSort(context)) }
     var folders by remember { mutableStateOf(Settings.folders(context)) }
+    var bar by remember { mutableStateOf(Settings.topBar(context)) }
     var rescan by remember { mutableStateOf(0) }
     var counts by remember { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -594,6 +608,59 @@ fun SettingsScreen() {
                 Settings.setTheme(context, i)
             }
             AccentRow()
+        }
+
+        Section("Top bar") {
+            for (key in bar) {
+                val label = barInfo(key).second
+                TopBarRow(
+                    key = key,
+                    shown = true,
+                    canUp = bar.indexOf(key) > 0,
+                    canDown = bar.indexOf(key) < bar.size - 1,
+                    onUp = {
+                        val i = bar.indexOf(key)
+                        if (i > 0) {
+                            val list = bar.toMutableList()
+                            val t = list[i]
+                            list[i] = list[i - 1]
+                            list[i - 1] = t
+                            bar = list
+                            Settings.setTopBar(context, bar)
+                        }
+                    },
+                    onDown = {
+                        val i = bar.indexOf(key)
+                        if (i >= 0 && i < bar.size - 1) {
+                            val list = bar.toMutableList()
+                            val t = list[i]
+                            list[i] = list[i + 1]
+                            list[i + 1] = t
+                            bar = list
+                            Settings.setTopBar(context, bar)
+                        }
+                    },
+                    onToggle = {
+                        bar = bar - key
+                        Settings.setTopBar(context, bar)
+                    }
+                )
+            }
+            for (key in Settings.barDefault) {
+                if (key in bar) continue
+                TopBarRow(
+                    key = key,
+                    shown = false,
+                    canUp = false,
+                    canDown = false,
+                    onUp = {},
+                    onDown = {},
+                    onToggle = {
+                        bar = bar + key
+                        Settings.setTopBar(context, bar)
+                    }
+                )
+            }
         }
 
         Section("Library") {
@@ -820,13 +887,43 @@ fun NowPlayingScreen() {
                 )
             }
         }
+        var showGraph by remember { mutableStateOf(false) }
+        var bands by remember { mutableStateOf(FloatArray(Spectrum.BANDS)) }
+        DisposableEffect(showGraph) {
+            PlayerService.setVisualizer(showGraph)
+            onDispose { PlayerService.setVisualizer(false) }
+        }
+        LaunchedEffect(showGraph) {
+            while (showGraph) {
+                bands = PlayerService.spectrum().copyOf()
+                delay(50)
+            }
+        }
         Box(
             Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .clickable { showGraph = !showGraph },
             contentAlignment = Alignment.Center
         ) {
-            Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f), 1536)
+            if (showGraph) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                    SpectrumGraph(bands, Modifier.fillMaxSize())
+                    IconButton(
+                        onClick = { showGraph = false },
+                        modifier = Modifier.align(Alignment.BottomStart).padding(4.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = "Close graph",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else {
+                Cover(t.albumId, Modifier.fillMaxHeight().aspectRatio(1f), 1536)
+            }
         }
         Spacer(Modifier.height(12.dp))
         if (PlayerState.bitPerfect) {
@@ -864,9 +961,11 @@ fun NowPlayingScreen() {
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
-        Spacer(Modifier.height(4.dp))
-        DacPanel()
-        Spacer(Modifier.height(8.dp))
+        if (Dac.present) {
+            Spacer(Modifier.height(12.dp))
+            DacPanel()
+        }
+        Spacer(Modifier.height(10.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
         Slider(
             value = (drag ?: PlayerState.position.toFloat()).coerceIn(0f, dur.toFloat()),
@@ -1075,5 +1174,87 @@ private fun DacPanel() {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SpectrumGraph(bands: FloatArray, modifier: Modifier = Modifier) {
+    val pink = Color(0xFFE040FB)
+    val violet = Color(0xFFB388FF)
+    val cyan = Color(0xFF40E0FF)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF0E1626))
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val grid = Color(0x2EFFFFFF)
+            for (i in 0..2) {
+                val y = h * i / 2f
+                drawLine(grid, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+            }
+            val n = bands.size
+            val mid = h / 2f
+            val brush = Brush.horizontalGradient(listOf(pink, violet, cyan))
+            val stroke = maxOf(2f, w / n * 0.62f)
+            for (i in 0 until n) {
+                val x = w * (i + 0.5f) / n
+                val amp = bands[i].coerceIn(0f, 1f) * h * 0.44f
+                drawLine(brush, Offset(x, mid - amp), Offset(x, mid + amp), strokeWidth = stroke)
+            }
+        }
+        Text(
+            "0.64",
+            color = Color(0x99A8C6E0),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 34.dp)
+        )
+    }
+}
+
+private fun barInfo(key: String): Pair<Int, String> = when (key) {
+    Settings.BAR_ALBUMS -> R.drawable.ic_album to "Albums"
+    Settings.BAR_TRACKS -> R.drawable.ic_list to "Tracks"
+    Settings.BAR_SEARCH -> R.drawable.ic_search to "Search"
+    Settings.BAR_PLAYLISTS -> R.drawable.ic_playlist_add to "Playlists"
+    else -> R.drawable.ic_tune to "Settings"
+}
+
+@Composable
+private fun TopBarRow(
+    key: String,
+    shown: Boolean,
+    canUp: Boolean,
+    canDown: Boolean,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onToggle: () -> Unit
+) {
+    val info = barInfo(key)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painterResource(info.first),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(info.second, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (shown) {
+            IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(36.dp)) {
+                Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = "Move ${info.second} up", modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(36.dp)) {
+                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Move ${info.second} down", modifier = Modifier.size(18.dp))
+            }
+        }
+        Switch(checked = shown, onCheckedChange = { onToggle() })
     }
 }
