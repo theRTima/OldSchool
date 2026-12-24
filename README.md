@@ -1,74 +1,55 @@
 # OldSchool
 
-Android music player. `main` is the rewrite for modern Android (minSdk 26), built around two
-requirements: best possible sound quality and external DAC support. The old player for the
+Android music player (minSdk 26) for sound quality and external DACs. The original player for the
 Android 2.3.6 phone lives on the `legacy_android` branch.
 
-## Status — 0.6.0
+## Functionality
 
-- Library screen with two tabs: Albums and Tracks. Albums as a list or a grid with covers, 2–4
-  per row; the list/grid toggle is a button in the top bar. Album page with cover, artist, album
-  title, year (parsed from `Artist [Year] - Album` folder names) and a shuffle button; the
-  Tracks tab has its own shuffle button that plays the whole library shuffled.
-- All tracks list with sorting (title, artist, album, length) that cycles on header tap, search
-  screen, queue and playlists.
-- Music folders: pick folders with the system folder chooser, remove them again, and rescan the
-  library from Settings (the scan is cached for 30 s). With no folder chosen the whole library
-  is scanned.
-- Now playing shows the track format line: file size, sample rate, bit depth, bitrate and
-  container (e.g. "10.2 MB · 44.1 kHz · 16 bit · 1000 kbps · FLAC"). Sample rate and bit depth
-  fall back to the decoder's rate and the file header (FLAC, WAV) when MediaStore has no value.
-- Covers: memory LRU cache, decoded at a size that matches where they are shown (128–1024 px),
-  and taken from the file's embedded artwork when the MediaStore thumbnail is too small.
-- Queue: long-press a track for Play next / Add to queue; the queue is cleared from the menu.
-- Playlists: create one from the long-press menu of any track, add tracks, play, option to
-  restore the playlist session.
-- Gapless playback: one `AudioTrack` stays open for the whole run and the next track is decoded
-  into the same stream when its format (rate, channels) matches. A rate or channel change opens
-  a new output and lets the service continue.
-- Playback service: foreground notification with controls, media session, audio focus, headset
-  buttons, wake lock, repeat off/all/one, shuffle.
-- Now playing screen: cover, title, artist, seek bar, prev / play / next / stop, a "Bit-perfect"
-  chip when the direct path is active, and an output line showing the actual routed device
-  ("Output: USB DAC · <name>", "Speaker", "Bluetooth · <name>", …) taken from
-  `AudioTrack.getRoutedDevice()` and updated when the route changes. Controls are icon buttons
-  throughout.
-- Volume buttons: hold to skip; double press with the screen off (option).
-- Music servers (Subsonic API — Navidrome, Gonic, Airsonic, Subsonic): the Servers icon in the
-  top bar lets you add a server (name, URL, user, password), browse its albums and tracks, and
-  stream them. Files are read over HTTP range requests through a `MediaDataSource`, so remote
-  tracks decode, seek and auto-advance like local ones; the stream asks for `format=raw` to keep
-  the original quality. Remote covers load through the same image cache.
-- MPD remote: a second tab in the Servers screen controls a Music Player Daemon on a computer
-  over TCP 6600 — connect by host/port (remembered), see what is playing with state, elapsed
-  and duration, play/pause/next/previous/stop, a volume slider, and browse the MPD library
-  folder by folder to start any track. Playback stays on the MPD machine.
-- Network discovery: "Find servers on network" scans the current subnet for Subsonic servers on
-  port 4533 and MPD servers on port 6600 and fills in the found host/URL.
-- USB DAC: when a USB audio device is connected, Now Playing shows a small DAC panel with the
-  DAC's hardware volume (UAC Feature Unit volume through USB control transfers, dB readout) and
-  the phone media volume; the media session is switched to remote volume so the volume keys
-  move the DAC volume instead of the stream. Without a DAC the panel is hidden.
-- Settings: card sections with icons — Appearance (theme: Dark / Black / Light, six accent
-  colours), Library (album view, covers per row, track sort), Playback (shuffle, repeat, volume
-  buttons, keep alive), Lock screen.
-- Theming: three window themes and six accents, applied live; the widgets follow the theme and
-  accent colour.
-- Session restore: the last track and position come back paused on the next app start.
-- Home screen widgets sized to the modern cell grid: 1×1 play/pause, 4×1 now playing, 4×2
-  player with cover and progress, and a 2×2 circular turntable widget: a round disc with the
-  track title on top, the cover as a spinning record with a spindle dot, a play/pause squircle
-  at the bottom-left and a next button at the top-right. The disc follows the theme colour.
-- Fades on stream start and stop; optional keep-alive silent stream.
-- Adaptive launcher icon (background, foreground, monochrome for themed icons) with the old artwork.
-- Dark theme keyed to the icon: slate surfaces, orange accent.
+- Library: Albums and Tracks tabs; album grid or list with covers; album page with cover, artist,
+  year and shuffle; track sorting (title, artist, album, length); search; queue; playlists; music
+  folders picker; rescan. The top bar is a row of icons whose order and visibility are set in
+  Settings.
+- Servers: Subsonic API (Navidrome, Gonic, Airsonic, Subsonic) and an MPD controller, with network
+  discovery, connection history, list/grid views, refresh, and sessions that survive leaving the
+  tab. Remote tracks stream over HTTP and decode, seek and auto-advance like local ones.
+- Search covers the local library, every saved Subsonic server and the connected MPD; result
+  sections can be collapsed.
+- Formats: whatever `MediaExtractor`/`MediaCodec` handles (FLAC, WAV, MP3, AAC, ALAC, OGG, Opus)
+  plus DSF (DSD64), decoded by the app itself. DSF plays from local files and server streams.
+- Now playing: cover, title, artist, format line (size, rate, bit depth, bitrate, container),
+  seek bar, transport, output device line, bit-perfect chip, DAC panel. Tapping the cover shows a
+  cover-coloured spectrum graph.
+- USB DAC: hardware volume over USB Audio Class control transfers (dB, read-back verification,
+  per-device memory). While a volume-controllable DAC is the output, it is the only gain stage:
+  the phone stream is pinned to full volume, volume keys drive the DAC in 25 steps, the original
+  DAC volume is restored on detach.
+- Covers for local albums, Subsonic albums and MPD folders; album pages and now playing are tinted
+  with the cover's dominant colour (toggle in Settings).
+- Home screen widgets: 1×1 play/pause, 4×1 now playing, 4×2 player, 2×2 turntable (cover as a
+  spinning record).
+- Playback service: foreground notification with cover and "artist · source", media session,
+  lock screen controls, audio focus, headset buttons, repeat, shuffle, fades, optional keep-alive.
+- Settings: theme (Dark / Black / Light, six accents), top bar order, library, playback (shuffle,
+  repeat, volume-button skip, keep alive), lock screen content.
 
-Engine: `MediaExtractor` + `MediaCodec` decode loop, output through `AudioTrack` opened at the
-source sample rate in low-latency mode. On API 28+ the decoder is asked for float PCM output and
-the `AudioTrack` is created with whatever encoding the decoder delivered (16-bit, float, 24-bit
-packed, 32-bit). On Android 14+ (API 34) the player looks through the output devices for a
-bit-perfect mixer attribute matching the stream (rate, channel mask, encoding) and sets it with
-`AudioManager.setPreferredMixerAttributes`, so the output runs without the mixer resampling.
+## Efficiency
+
+- One worker thread decodes `MediaExtractor` → `MediaCodec` into an `AudioTrack` opened at the
+  source sample rate in low-latency mode; float PCM is requested when the decoder offers it, and
+  on Android 14+ a bit-perfect mixer attribute matching the stream format is requested.
+- Gapless: the `AudioTrack` stays open across tracks and the next decoder chains into the same
+  stream when rate, channels and encoding match.
+- Remote audio is read with HTTP range requests in 256 KB blocks behind a `MediaDataSource`, so
+  seeking works without downloading the file; `format=raw` keeps the original quality.
+- Caching: local library, Subsonic album/track lists and MPD folder listings are cached (memory,
+  and disk for the library and Subsonic lists); local, remote and MPD covers have memory LRU plus
+  disk caches keyed by album/URL; refresh buttons bypass and renew the caches.
+- DSF decoding is fixed-point: four cascaded boxcar stages (CIC) with decimation 16 to 176.4 kHz,
+  block-wise prefetch, no per-bit allocation.
+- MPD is controlled over a single TCP connection with cached directory listings; album art is
+  paged from the `albumart` command and cached.
+- All I/O (MediaStore scan, network, image decode) runs off the main thread; cover loads for a
+  previous track are discarded by key.
 
 ## Build
 
@@ -76,6 +57,7 @@ Needs JDK 17+ and the Android SDK (compileSdk 37.2, build-tools 36+).
 
 ```bash
 ./gradlew :app:assembleDebug
+./gradlew test
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -84,9 +66,9 @@ The build is signed with the shared key in `keystore/debug.jks` (alias `oldschoo
 without uninstalling. A crash writes its stack trace to `files/last_crash.txt` in the app's
 private folder.
 
-GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every push to `main`
-and on pull requests; the APK is attached to the run as the `OldSchool-debug` artifact and to a
-rolling pre-release tagged `latest`:
+GitHub Actions (`.github/workflows/android.yml`) builds the debug APK and runs the unit tests on
+every push to `main` and on pull requests; the APK is attached to the run as the
+`OldSchool-debug` artifact and to a rolling pre-release tagged `latest`:
 
 - latest APK: https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk
 
@@ -96,25 +78,34 @@ Pushing a `v*` tag creates a normal release with the same APK attached.
 
 - `engine/src/main/java/com/oldschool/engine/`
   - `AudioFile.kt`, `Album.kt` — models
-  - `Library.kt` — MediaStore query, album grouping, sorting, search
-  - `Covers.kt` — album art loader
-  - `Decoder.kt` — MediaExtractor + MediaCodec decode loop, seek
+  - `Library.kt` — MediaStore query, album grouping, sorting, search, disk cache
+  - `Covers.kt` — local album art loader and dominant-colour extraction
+  - `Decoder.kt` — decode loop and seek; delegates to `Dsf.kt` for DSF files
+  - `Dsf.kt` — DSF container parser and DSD → PCM decoder
+  - `HttpSource.kt` — HTTP range `MediaDataSource`
   - `Player.kt` — playback thread, gapless chaining, AudioTrack at the source rate, fades
+  - `Spectrum.kt` — FFT spectrum for the graph
+  - `Probe.kt` — bit depth probe from file headers
   - `KeepAlive.kt` — optional silent stream that keeps the output open
 - `app/src/main/java/com/oldschool/player/`
   - `MainActivity.kt` — Compose app shell, navigation, mini player
-  - `Theme.kt` — window themes and accent colours
   - `Screens.kt` — albums, album, tracks, search, settings, now playing, playlists
+  - `RemoteScreens.kt` — servers screen (Subsonic, MPD), remote album/cover UI
+  - `Subsonic.kt` — Subsonic client, server storage, remote cover cache
+  - `Mpd.kt` — MPD client, discovery, session, cover cache, connection history
   - `PlayerService.kt` — foreground service, MediaSession, notification, queue
+  - `Dac.kt` — USB DAC detection and UAC hardware volume
+  - `Formats.kt` — duration, size, rate, container and output labels
+  - `Theme.kt` — window themes, accents, cover-derived colour scheme
   - `PlayerState.kt` — playback state for the UI
   - `Settings.kt` — preferences and saved session
   - `Playlists.kt` — playlists stored as JSON in preferences
   - `VolumeSkip.kt` — screen-off volume double press skip
   - `Widgets.kt`, `WidgetProviders.kt` — home screen widgets
+  - `OldSchoolApp.kt` — process start: attach cover caches
 
 ## Next
 
-- USB DAC output: pick the output device, native rate, then a direct USB Audio Class driver.
-- DSP chain: preamp, parametric EQ, ReplayGain, and crossfeed (on the float path).
+- DSP chain: preamp, parametric EQ, ReplayGain, crossfeed.
 - Resampling bridge so tracks with a different rate still join the gapless stream.
-- Bit-perfect indicator feedback for devices that reject the mixer attributes.
+- DFF (DSDIFF) container support alongside DSF.
