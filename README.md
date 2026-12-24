@@ -4,7 +4,7 @@ Android music player. `main` is the rewrite for modern Android (minSdk 26), buil
 requirements: best possible sound quality and external DAC support. The old player for the
 Android 2.3.6 phone lives on the `legacy_android` branch.
 
-## Status — 0.1.0
+## Status — 0.6.0
 
 - Library screen with two tabs: Albums and Tracks. Albums as a list or a grid with covers, 2–4
   per row; the list/grid toggle is a button in the top bar. Album page with cover, artist, album
