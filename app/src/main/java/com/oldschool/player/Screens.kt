@@ -7,6 +7,9 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.onSizeChanged
@@ -1358,8 +1361,15 @@ private fun GainSlider(modifier: Modifier = Modifier) {
     val red = Color(0xFFE53935)
     val frac = gain / 100f
     var heightPx by remember { mutableStateOf(1) }
+    var visible by remember { mutableStateOf(true) }
+    LaunchedEffect(PlayerState.gainTick) {
+        visible = true
+        delay(2500)
+        visible = false
+    }
+    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
     Column(
-        modifier
+        Modifier
             .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f))
             .padding(horizontal = 6.dp, vertical = 10.dp),
@@ -1410,6 +1420,7 @@ private fun GainSlider(modifier: Modifier = Modifier) {
                 drawCircle(knobColor, radius = 9.dp.toPx(), center = Offset(w / 2f, knobY))
             }
         }
+    }
     }
 }
 

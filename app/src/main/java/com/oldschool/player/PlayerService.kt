@@ -708,6 +708,7 @@ class PlayerService : Service() {
     private fun applyGain(percent: Int) {
         val p = percent.coerceIn(0, 100)
         PlayerState.gain = p
+        PlayerState.gainTick++
         player.setGain(p / 100f)
         getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("dac_gain", p).apply()
     }
