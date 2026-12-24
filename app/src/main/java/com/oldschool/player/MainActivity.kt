@@ -88,7 +88,6 @@ class MainActivity : ComponentActivity() {
 sealed interface Screen {
     data object Albums : Screen
     data class AlbumDetail(val path: String) : Screen
-    data object Tracks : Screen
     data object Search : Screen
     data object Settings : Screen
     data object NowPlaying : Screen
@@ -135,13 +134,11 @@ fun App() {
             when (val s = stack.last()) {
                 Screen.Albums -> AlbumsScreen(
                     onOpen = { stack.add(Screen.AlbumDetail(it)) },
-                    onTracks = { stack.add(Screen.Tracks) },
                     onSearch = { stack.add(Screen.Search) },
                     onSettings = { stack.add(Screen.Settings) },
                     onPlaylists = { stack.add(Screen.Playlists) }
                 )
                 is Screen.AlbumDetail -> AlbumScreen(s.path)
-                Screen.Tracks -> TracksScreen()
                 Screen.Search -> SearchScreen()
                 Screen.Settings -> SettingsScreen()
                 Screen.NowPlaying -> NowPlayingScreen()

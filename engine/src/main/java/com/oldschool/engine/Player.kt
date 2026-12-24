@@ -28,6 +28,29 @@ class Player {
 
     fun isBitPerfect(): Boolean = bitPerfect
 
+    @Volatile
+    var outputType: Int = -1
+
+    @Volatile
+    var outputName: String = ""
+
+    private fun bindRouting(out: AudioTrack) {
+        try {
+            out.addOnRoutingChangedListener({ updateRouting(out) }, Handler(Looper.getMainLooper()))
+        } catch (e: Exception) {
+        }
+        updateRouting(out)
+    }
+
+    private fun updateRouting(out: AudioTrack) {
+        try {
+            val dev = out.routedDevice ?: return
+            outputType = dev.type
+            outputName = dev.productName?.toString() ?: ""
+        } catch (e: Exception) {
+        }
+    }
+
     private val lock = Any()
     private val handler = Handler(Looper.getMainLooper())
     private val fades = ArrayList<Runnable>()
@@ -158,6 +181,7 @@ class Player {
                 playing = true
                 fade(out, 0f, 1f, FADE_IN_STEPS, FADE_IN_STEP_MS)
             }
+            bindRouting(out)
             val buf = ByteArray(CHUNK)
             while (!stopRequested) {
                 val s = seekRequest

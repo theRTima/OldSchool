@@ -181,6 +181,7 @@ def t_albums():
 def t_open_album():
     tap(text=ALBUM)
     wait(text="tone")
+    wait(desc="Shuffle album")
 
 
 @step("play from album and open now playing")
@@ -201,6 +202,7 @@ def t_play():
     tones = sorted([n for n in nodes() if n["text"] == "tone"], key=lambda n: -n["y1"])
     tap_node(tones[0])
     wait(contains="kHz")
+    wait(contains="Output:")
 
 
 @step("transport buttons")
@@ -236,14 +238,14 @@ def t_search():
         back()
 
 
-@step("all tracks and sort")
+@step("tracks tab and sort")
 def t_tracks():
-    tap(desc="Menu")
-    tap(text="All tracks")
+    tap(text="Tracks")
     wait(contains="Sort:")
+    wait(desc="Shuffle tracks")
     tap(contains="Sort:")
     tap(contains="Sort:")
-    back()
+    tap(text="Albums")
 
 
 @step("settings: themes and accents")
@@ -269,8 +271,7 @@ def t_settings():
 
 @step("playlist create and play")
 def t_playlist():
-    tap(desc="Menu")
-    tap(text="All tracks")
+    tap(text="Tracks")
     row = wait(text="tone")
     long_press(row)
     tap(text="Add to playlist")
@@ -280,7 +281,6 @@ def t_playlist():
     type_text("Smoke")
     tap(text="Create and add")
     time.sleep(1)
-    back()
     tap(desc="Menu")
     tap(text="Playlists")
     wait(text="Smoke")

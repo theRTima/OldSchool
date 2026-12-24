@@ -39,6 +39,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,12 +68,12 @@ import kotlinx.coroutines.withContext
 @Composable
 fun AlbumsScreen(
     onOpen: (String) -> Unit,
-    onTracks: () -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onPlaylists: () -> Unit
 ) {
     val context = LocalContext.current
+    var tab by remember { mutableStateOf(0) }
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
     var view by remember { mutableStateOf(Settings.view(context)) }
     var cols by remember { mutableStateOf(Settings.gridCols(context)) }
@@ -80,6 +82,10 @@ fun AlbumsScreen(
         albums = withContext(Dispatchers.IO) { Library.albums(context) }
     }
     Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Albums") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Tracks") })
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -87,21 +93,29 @@ fun AlbumsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Albums (${albums.size})",
+                if (tab == 0) "Albums (${albums.size})" else "Tracks",
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            IconButton(onClick = {
-                view = if (view == Settings.VIEW_GRID) Settings.VIEW_LIST else Settings.VIEW_GRID
-                Settings.setView(context, view)
-                cols = Settings.gridCols(context)
-            }) {
-                Icon(
-                    painterResource(if (view == Settings.VIEW_GRID) R.drawable.ic_list else R.drawable.ic_grid),
-                    contentDescription = if (view == Settings.VIEW_GRID) "List view" else "Grid view"
-                )
+            if (tab == 0) {
+                IconButton(onClick = {
+                    view = if (view == Settings.VIEW_GRID) Settings.VIEW_LIST else Settings.VIEW_GRID
+                    Settings.setView(context, view)
+                    cols = Settings.gridCols(context)
+                }) {
+                    Icon(
+                        painterResource(if (view == Settings.VIEW_GRID) R.drawable.ic_list else R.drawable.ic_grid),
+                        contentDescription = if (view == Settings.VIEW_GRID) "List view" else "Grid view"
+                    )
+                }
+            } else {
+                IconButton(onClick = {
+                    PlayerService.command(context, PlayerService.ACTION_PLAY, index = 0, all = true, shuffle = true)
+                }) {
+                    Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Shuffle tracks")
+                }
             }
             IconButton(onClick = onSearch) {
                 Icon(painterResource(R.drawable.ic_search), contentDescription = "Search")
@@ -111,11 +125,6 @@ fun AlbumsScreen(
                     Icon(painterResource(R.drawable.ic_more_vert), contentDescription = "Menu")
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("All tracks") },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_list), null) },
-                        onClick = { menu = false; onTracks() }
-                    )
                     DropdownMenuItem(
                         text = { Text("Playlists") },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_playlist_add), null) },
@@ -138,6 +147,10 @@ fun AlbumsScreen(
                     )
                 }
             }
+        }
+        if (tab == 1) {
+            TracksContent()
+            return@Column
         }
         if (view == Settings.VIEW_GRID) {
             LazyVerticalGrid(columns = GridCells.Fixed(cols), modifier = Modifier.fillMaxSize()) {
@@ -226,6 +239,11 @@ fun AlbumScreen(path: String) {
                     }
                 }
             }
+            IconButton(onClick = {
+                PlayerService.command(context, PlayerService.ACTION_PLAY, index = 0, album = a.path, shuffle = true)
+            }) {
+                Icon(painterResource(R.drawable.ic_shuffle), contentDescription = "Shuffle album")
+            }
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(a.tracks, key = { it.id }) { t ->
@@ -245,7 +263,7 @@ fun AlbumScreen(path: String) {
 }
 
 @Composable
-fun TracksScreen() {
+private fun TracksContent() {
     val context = LocalContext.current
     var all by remember { mutableStateOf<List<AudioFile>>(emptyList()) }
     var sort by remember { mutableStateOf(Settings.trackSort(context)) }
@@ -831,6 +849,15 @@ fun NowPlayingScreen() {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        val out = outputLabel(PlayerState.outputType, PlayerState.outputName)
+        if (out.isNotEmpty()) {
+            Text(
+                "Output: $out",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
         Spacer(Modifier.height(8.dp))

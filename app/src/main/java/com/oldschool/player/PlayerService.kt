@@ -47,6 +47,7 @@ class PlayerService : Service() {
         const val EXTRA_PATH = "path"
         const val EXTRA_NEXT = "next"
         const val EXTRA_PLAYLIST = "playlist"
+        const val EXTRA_SHUFFLE = "shuffle"
 
         private const val CHANNEL_ID = "playback"
         private const val NOTIF_ID = 1
@@ -65,7 +66,8 @@ class PlayerService : Service() {
             query: String? = null,
             path: String? = null,
             next: Boolean = false,
-            playlistId: String? = null
+            playlistId: String? = null,
+            shuffle: Boolean = false
         ) {
             val i = Intent(ctx, PlayerService::class.java).setAction(action)
             if (index >= 0) i.putExtra(EXTRA_INDEX, index)
@@ -75,6 +77,7 @@ class PlayerService : Service() {
             if (path != null) i.putExtra(EXTRA_PATH, path)
             if (next) i.putExtra(EXTRA_NEXT, true)
             if (playlistId != null) i.putExtra(EXTRA_PLAYLIST, playlistId)
+            if (shuffle) i.putExtra(EXTRA_SHUFFLE, true)
             ContextCompat.startForegroundService(ctx, i)
         }
 
@@ -174,11 +177,12 @@ class PlayerService : Service() {
                     val album = intent.getStringExtra(EXTRA_ALBUM)
                     val query = intent.getStringExtra(EXTRA_QUERY)
                     val playlistId = intent.getStringExtra(EXTRA_PLAYLIST)
+                    val shuffle = intent.getBooleanExtra(EXTRA_SHUFFLE, false)
                     when {
-                        playlistId != null -> playPlaylist(playlistId, intent.getIntExtra(EXTRA_INDEX, 0))
-                        album != null -> playAlbum(album, intent.getIntExtra(EXTRA_INDEX, 0))
-                        query != null -> playSearch(query, intent.getIntExtra(EXTRA_INDEX, 0))
-                        intent.getBooleanExtra(EXTRA_ALL, false) -> playAll(intent.getIntExtra(EXTRA_INDEX, 0))
+                        playlistId != null -> playPlaylist(playlistId, intent.getIntExtra(EXTRA_INDEX, 0), shuffle)
+                        album != null -> playAlbum(album, intent.getIntExtra(EXTRA_INDEX, 0), shuffle)
+                        query != null -> playSearch(query, intent.getIntExtra(EXTRA_INDEX, 0), shuffle)
+                        intent.getBooleanExtra(EXTRA_ALL, false) -> playAll(intent.getIntExtra(EXTRA_INDEX, 0), shuffle)
                         else -> playAt(intent.getIntExtra(EXTRA_INDEX, 0))
                     }
                 }
@@ -395,7 +399,7 @@ class PlayerService : Service() {
         stopSelf()
     }
 
-    private fun playAlbum(albumPath: String, startIndex: Int) {
+    private fun playAlbum(albumPath: String, startIndex: Int, shuffle: Boolean = false) {
         val albums = Library.albums(this)
         val album = albums.firstOrNull { it.path == albumPath }
         if (album != null) {
@@ -405,31 +409,31 @@ class PlayerService : Service() {
             srcAll = false
             srcQuery = null
             srcPlaylist = null
-            playAt(arrange(startIndex))
+            playAt(arrange(startIndex, shuffle))
         }
     }
 
-    private fun playAll(startIndex: Int) {
+    private fun playAll(startIndex: Int, shuffle: Boolean = false) {
         playlist.clear()
         playlist.addAll(Library.sortedBy(Library.tracks(this), Settings.trackSort(this)))
         srcAlbum = null
         srcAll = true
         srcQuery = null
         srcPlaylist = null
-        if (playlist.isNotEmpty()) playAt(arrange(startIndex))
+        if (playlist.isNotEmpty()) playAt(arrange(startIndex, shuffle))
     }
 
-    private fun playSearch(query: String, startIndex: Int) {
+    private fun playSearch(query: String, startIndex: Int, shuffle: Boolean = false) {
         playlist.clear()
         playlist.addAll(Library.search(Library.tracks(this), query))
         srcAlbum = null
         srcAll = false
         srcQuery = query
         srcPlaylist = null
-        if (playlist.isNotEmpty()) playAt(arrange(startIndex))
+        if (playlist.isNotEmpty()) playAt(arrange(startIndex, shuffle))
     }
 
-    private fun playPlaylist(id: String, startIndex: Int) {
+    private fun playPlaylist(id: String, startIndex: Int, shuffle: Boolean = false) {
         val p = Playlists.byId(this, id) ?: return
         val all = Library.tracks(this).associateBy { it.path }
         val tracks = p.paths.mapNotNull { all[it] }
@@ -440,11 +444,11 @@ class PlayerService : Service() {
         srcAll = false
         srcQuery = null
         srcPlaylist = id
-        playAt(arrange(startIndex.coerceIn(0, tracks.size - 1)))
+        playAt(arrange(startIndex.coerceIn(0, tracks.size - 1), shuffle))
     }
 
-    private fun arrange(startIndex: Int): Int {
-        if (!Settings.shuffle(this) || playlist.size <= 1) return startIndex
+    private fun arrange(startIndex: Int, force: Boolean = false): Int {
+        if (!(force || Settings.shuffle(this)) || playlist.size <= 1) return startIndex
         val picked = playlist.getOrNull(startIndex)
         playlist.shuffle()
         if (picked != null) {
@@ -529,6 +533,8 @@ class PlayerService : Service() {
         val playing = player.isPlaying()
         PlayerState.update(t, playing, player.positionMs(), t?.duration?.toInt() ?: 0, queue.size)
         PlayerState.bitPerfect = player.isBitPerfect()
+        PlayerState.outputType = player.outputType
+        PlayerState.outputName = player.outputName
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(

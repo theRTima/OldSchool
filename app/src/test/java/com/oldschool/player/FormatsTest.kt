@@ -33,6 +33,17 @@ class FormatsTest {
     }
 
     @Test
+    fun outputLabels() {
+        assertEquals("Speaker", outputLabel(android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, ""))
+        assertEquals("USB DAC", outputLabel(android.media.AudioDeviceInfo.TYPE_USB_DEVICE, ""))
+        assertEquals("USB DAC · Xiaomi USB-C", outputLabel(android.media.AudioDeviceInfo.TYPE_USB_HEADSET, "Xiaomi USB-C"))
+        assertEquals("Headphones · WH-1000", outputLabel(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, "WH-1000"))
+        assertEquals("Bluetooth · Buds", outputLabel(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Buds"))
+        assertEquals("", outputLabel(-1, ""))
+        assertEquals("Unknown thing", outputLabel(-1, "Unknown thing"))
+    }
+
+    @Test
     fun names() {
         assertEquals("FLAC", formatName(af("/m/a.flac", "audio/flac")))
         assertEquals("MP3", formatName(af("/m/a.mp3", "audio/mpeg")))

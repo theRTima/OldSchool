@@ -13,6 +13,8 @@ object PlayerState {
     var queueSize by mutableStateOf(0)
     var bitPerfect by mutableStateOf(false)
     var rate by mutableStateOf(0)
+    var outputType by mutableStateOf(-1)
+    var outputName by mutableStateOf("")
     var bits by mutableStateOf(0)
 
     fun update(t: AudioFile?, isPlaying: Boolean, pos: Int, dur: Int, q: Int) {
