@@ -50,9 +50,24 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.content.Context
+import androidx.compose.material3.Slider
+import kotlinx.coroutines.delay
 
 @Composable
 fun ServersScreen() {
+    var tab by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        androidx.compose.material3.TabRow(selectedTabIndex = tab) {
+            androidx.compose.material3.Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Subsonic") })
+            androidx.compose.material3.Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("MPD") })
+        }
+        if (tab == 0) SubsonicServersTab() else MpdTab()
+    }
+}
+
+@Composable
+private fun SubsonicServersTab() {
     val context = LocalContext.current
     var servers by remember { mutableStateOf(Servers.all(context)) }
     var adding by remember { mutableStateOf(servers.isEmpty()) }
@@ -138,6 +153,8 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
     var password by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<List<String>?>(null) }
     val scope = rememberCoroutineScope()
     Column(
         Modifier
@@ -152,6 +169,42 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            enabled = !scanning,
+            onClick = {
+                scanning = true
+                found = null
+                scope.launch {
+                    val list = Discovery.scan("subsonic")
+                    found = list.map { "http://${it.host}:${it.port}" }
+                    scanning = false
+                    if (list.isNotEmpty()) url = "http://${list[0].host}:${list[0].port}"
+                }
+            }
+        ) { Text(if (scanning) "Scanning network…" else "Find servers on network") }
+        found?.let { list ->
+            Spacer(Modifier.height(6.dp))
+            if (list.isEmpty()) {
+                Text(
+                    "No Subsonic servers found on this network",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                for (f in list) {
+                    Text(
+                        f,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { url = f }
+                            .padding(vertical = 4.dp)
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = name,
@@ -375,6 +428,332 @@ fun RemoteCover(url: String, modifier: Modifier = Modifier) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+    }
+}
+
+@Composable
+private fun MpdTab() {
+    val context = LocalContext.current
+    val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var host by remember { mutableStateOf(prefs.getString("mpd_host", "") ?: "") }
+    var port by remember { mutableStateOf(prefs.getInt("mpd_port", Discovery.MPD_PORT).toString()) }
+    var client by remember { mutableStateOf<MpdClient?>(null) }
+    var connected by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var found by remember { mutableStateOf<List<FoundServer>?>(null) }
+    var error by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var song by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var entries by remember { mutableStateOf<List<MpdEntry>>(emptyList()) }
+    var dir by remember { mutableStateOf("") }
+    var dragVol by remember { mutableStateOf<Float?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun run(action: () -> Unit) {
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    action()
+                } catch (e: Exception) {
+                    error = e.message ?: "Command failed"
+                }
+            }
+        }
+    }
+
+    if (!connected) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Text("MPD remote", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Controls a Music Player Daemon on your computer — playback stays on that computer.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = host,
+                onValueChange = { host = it },
+                label = { Text("Host") },
+                placeholder = { Text("192.168.1.10") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = port,
+                onValueChange = { port = it },
+                label = { Text("Port") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    enabled = !busy && host.isNotBlank(),
+                    onClick = {
+                        busy = true
+                        error = ""
+                        scope.launch {
+                            val p = port.toIntOrNull() ?: Discovery.MPD_PORT
+                            val c = MpdClient(host.trim(), p)
+                            val ok = withContext(Dispatchers.IO) { c.connect() }
+                            busy = false
+                            if (ok) {
+                                client = c
+                                connected = true
+                                error = ""
+                                prefs.edit().putString("mpd_host", host.trim()).putInt("mpd_port", p).apply()
+                            } else {
+                                error = "Can't connect to ${host.trim()}:$p"
+                            }
+                        }
+                    }
+                ) { Text("Connect") }
+                Button(
+                    enabled = !scanning,
+                    onClick = {
+                        scanning = true
+                        found = null
+                        scope.launch {
+                            val list = Discovery.scan("mpd")
+                            found = list
+                            scanning = false
+                            if (list.isNotEmpty()) {
+                                host = list[0].host
+                                port = list[0].port.toString()
+                            }
+                        }
+                    }
+                ) { Text(if (scanning) "Scanning network…" else "Find on network") }
+            }
+            if (error.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(error, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+            found?.let { list ->
+                Spacer(Modifier.height(10.dp))
+                if (list.isEmpty()) {
+                    Text(
+                        "No MPD servers found on this network",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    for (f in list) {
+                        Text(
+                            "${f.host}:${f.port}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    host = f.host
+                                    port = f.port.toString()
+                                }
+                                .padding(vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    LaunchedEffect(connected) {
+        while (connected) {
+            val c = client
+            if (c == null) break
+            try {
+                val pair = withContext(Dispatchers.IO) { c.status() to c.currentsong() }
+                status = pair.first
+                song = pair.second
+                error = ""
+            } catch (e: Exception) {
+                error = "Connection lost"
+                connected = false
+            }
+            delay(1000)
+        }
+    }
+    LaunchedEffect(connected, dir) {
+        if (!connected) return@LaunchedEffect
+        val c = client ?: return@LaunchedEffect
+        try {
+            entries = withContext(Dispatchers.IO) { c.list(dir.ifEmpty { null }) }
+        } catch (e: Exception) {
+            entries = emptyList()
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 4.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                val title = song["Title"]?.takeIf { it.isNotBlank() }
+                    ?: song["file"]?.substringAfterLast('/')
+                    ?: "Nothing playing"
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val artist = song["Artist"] ?: ""
+                val state = status["state"] ?: "stop"
+                val elapsed = status["elapsed"]?.toDoubleOrNull()?.toInt() ?: 0
+                val duration = status["duration"]?.toDoubleOrNull()?.toInt() ?: (song["Time"]?.toIntOrNull() ?: 0)
+                val line = listOf(artist, state, formatDuration(elapsed * 1000L) + " / " + formatDuration(duration * 1000L))
+                    .filter { it.isNotEmpty() }
+                    .joinToString("  ·  ")
+                Text(
+                    line,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(onClick = {
+                client?.close()
+                client = null
+                connected = false
+                entries = emptyList()
+                dir = ""
+            }) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = "Disconnect")
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { run { client?.previous() } }) {
+                Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous")
+            }
+            IconButton(onClick = {
+                val state = status["state"]
+                run {
+                    when (state) {
+                        "play" -> client?.pause()
+                        "pause" -> client?.resume()
+                        else -> client?.play()
+                    }
+                }
+            }) {
+                Icon(
+                    painterResource(if (status["state"] == "play") R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = if (status["state"] == "play") "Pause" else "Play",
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            IconButton(onClick = { run { client?.next() } }) {
+                Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next")
+            }
+            IconButton(onClick = { run { client?.stop() } }) {
+                Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_volume),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Slider(
+                value = dragVol ?: (status["volume"]?.toIntOrNull() ?: 0).toFloat(),
+                valueRange = 0f..100f,
+                onValueChange = { dragVol = it },
+                onValueChangeFinished = {
+                    val v = dragVol
+                    dragVol = null
+                    if (v != null) run { client?.setVol(v.toInt()) }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "${(dragVol ?: (status["volume"]?.toIntOrNull() ?: 0).toFloat()).toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.width(40.dp)
+            )
+        }
+        if (dir.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { dir = dir.substringBeforeLast('/', "") }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = "Up",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text("..", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(entries) { e ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (e.isDir) {
+                                dir = e.path
+                            } else {
+                                run { client?.playUri(e.path) }
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painterResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_album),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!e.isDir) {
+                            val sub = listOf(e.artist, if (e.time > 0) formatDuration(e.time * 1000L) else "")
+                                .filter { it.isNotEmpty() }
+                                .joinToString("  ·  ")
+                            if (sub.isNotEmpty()) {
+                                Text(
+                                    sub,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
