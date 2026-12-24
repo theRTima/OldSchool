@@ -4,7 +4,7 @@ Android music player. `main` is the rewrite for modern Android (minSdk 26), buil
 requirements: best possible sound quality and external DAC support. The old player for the
 Android 2.3.6 phone lives on the `legacy_android` branch.
 
-## Status — 0.4.0-dev
+## Status — 0.5.0-dev
 
 - Albums from the device library (MediaStore) as a list or a grid with covers, 2–4 per row; the
   list/grid toggle is a button in the top bar. Album page with cover, artist, album title and
@@ -15,7 +15,10 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
   library from Settings (the scan is cached for 30 s). With no folder chosen the whole library
   is scanned.
 - Now playing shows the track format line: file size, sample rate, bit depth, bitrate and
-  container (e.g. "10.2 MB · 44.1 kHz · 16 bit · 1000 kbps · FLAC").
+  container (e.g. "10.2 MB · 44.1 kHz · 16 bit · 1000 kbps · FLAC"). Sample rate and bit depth
+  fall back to the decoder's rate and the file header (FLAC, WAV) when MediaStore has no value.
+- Covers: memory LRU cache, decoded at a size that matches where they are shown (128–1024 px),
+  and taken from the file's embedded artwork when the MediaStore thumbnail is too small.
 - Queue: long-press a track for Play next / Add to queue; the queue is cleared from the menu.
 - Playlists: create one from the long-press menu of any track, add tracks, play, option to
   restore the playlist session.
@@ -56,6 +59,11 @@ Needs JDK 17+ and the Android SDK (compileSdk 37.2, build-tools 36+).
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+The build is signed with the shared key in `keystore/debug.jks` (alias `oldschool`, password
+`oldschool`), used by both local builds and CI, so an update installs over an earlier build
+without uninstalling. A crash writes its stack trace to `files/last_crash.txt` in the app's
+private folder.
 
 GitHub Actions (`.github/workflows/android.yml`) builds the debug APK on every push to `main`
 and on pull requests; the APK is attached to the run as the `OldSchool-debug` artifact and to a
