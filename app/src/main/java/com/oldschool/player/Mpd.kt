@@ -58,12 +58,12 @@ class MpdClient(val host: String, val port: Int = 6600) : Closeable {
 
     private fun readLine(): String? {
         val inp = input ?: return null
-        val sb = StringBuilder()
+        val out = java.io.ByteArrayOutputStream()
         while (true) {
             val b = inp.read()
-            if (b < 0) return if (sb.isEmpty()) null else sb.toString()
-            if (b == '\n'.code) return sb.toString()
-            if (b != '\r'.code) sb.append(b.toChar())
+            if (b < 0) return if (out.size() == 0) null else String(out.toByteArray(), Charsets.UTF_8)
+            if (b == '\n'.code) return String(out.toByteArray(), Charsets.UTF_8)
+            if (b != '\r'.code) out.write(b)
         }
     }
 
@@ -458,17 +458,30 @@ object MpdCovers {
         val key = "d:" + dir + ":" + maxPx
         cache.get(key)?.let { return it }
         if (key in misses) return null
-        val first = try {
-            client.list(dir).firstOrNull { !it.isDir }
-        } catch (e: Exception) {
-            null
-        }
+        val first = firstFile(client, dir, 0)
         if (first == null) {
             rememberMiss(key)
             return null
         }
-        val bytes = fetch(client, first.path)
+        val bytes = fetch(client, first)
         return decode(bytes, key, maxPx)
+    }
+
+    private fun firstFile(client: MpdClient, dir: String, depth: Int): String? {
+        val entries = try {
+            client.list(dir)
+        } catch (e: Exception) {
+            return null
+        }
+        entries.firstOrNull { !it.isDir }?.let { return it.path }
+        if (depth >= 2) return null
+        val sub = entries.firstOrNull { it.isDir } ?: return null
+        return firstFile(client, sub.path, depth + 1)
+    }
+
+    fun clear() {
+        cache.evictAll()
+        misses.clear()
     }
 
     private fun rememberMiss(key: String) {

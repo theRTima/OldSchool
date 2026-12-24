@@ -146,6 +146,9 @@ private fun SubsonicServersTab() {
             )
             Spacer(Modifier.width(10.dp))
             Text("Servers", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            IconButton(onClick = { servers = Servers.all(context) }) {
+                Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
+            }
             IconButton(onClick = { adding = true }) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = "Add server")
             }
@@ -341,7 +344,8 @@ private fun RemoteAlbums(
 ) {
     val albums = SubsonicSession.albums
     var error by remember { mutableStateOf("") }
-    LaunchedEffect(server) {
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(server, reload) {
         if (SubsonicSession.albums == null) {
             try {
                 SubsonicSession.albums = withContext(Dispatchers.IO) { client.albums() }
@@ -368,6 +372,13 @@ private fun RemoteAlbums(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = {
+                SubsonicSession.albums = null
+                error = ""
+                reload++
+            }) {
+                Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
+            }
         }
         val list = albums
         if (list == null) {
@@ -431,7 +442,8 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
     val context = LocalContext.current
     val tracks = SubsonicSession.tracks
     var error by remember { mutableStateOf("") }
-    LaunchedEffect(album) {
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(album, reload) {
         if (SubsonicSession.tracks == null) {
             try {
                 SubsonicSession.tracks = withContext(Dispatchers.IO) { client.album(album.id) }
@@ -476,6 +488,13 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                IconButton(onClick = {
+                    SubsonicSession.tracks = null
+                    error = ""
+                    reload++
+                }) {
+                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
                 }
             }
             val list = tracks
@@ -820,6 +839,15 @@ private fun MpdTab() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
+            }
+            IconButton(onClick = {
+                run {
+                    MpdCovers.clear()
+                    MpdSession.refresh()
+                    MpdSession.loadDir(MpdSession.dir)
+                }
+            }) {
+                Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
             }
             IconButton(onClick = { MpdSession.disconnect() }) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Disconnect")
