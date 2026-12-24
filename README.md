@@ -34,6 +34,11 @@ Android 2.3.6 phone lives on the `legacy_android` branch.
   `AudioTrack.getRoutedDevice()` and updated when the route changes. Controls are icon buttons
   throughout.
 - Volume buttons: hold to skip; double press with the screen off (option).
+- Music servers (Subsonic API — Navidrome, Gonic, Airsonic, Subsonic): the Servers icon in the
+  top bar lets you add a server (name, URL, user, password), browse its albums and tracks, and
+  stream them. Files are read over HTTP range requests through a `MediaDataSource`, so remote
+  tracks decode, seek and auto-advance like local ones; the stream asks for `format=raw` to keep
+  the original quality. Remote covers load through the same image cache.
 - USB DAC: when a USB audio device is connected, Now Playing shows a small DAC panel with the
   DAC's hardware volume (UAC Feature Unit volume through USB control transfers, dB readout) and
   the phone media volume; the media session is switched to remote volume so the volume keys

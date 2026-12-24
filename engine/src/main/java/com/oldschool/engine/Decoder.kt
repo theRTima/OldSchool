@@ -23,7 +23,11 @@ class Decoder(path: String) : Closeable {
     private var closed = false
 
     init {
-        extractor.setDataSource(path)
+        if (path.startsWith("http://") || path.startsWith("https://")) {
+            extractor.setDataSource(HttpSource(path))
+        } else {
+            extractor.setDataSource(path)
+        }
         var index = -1
         var format: MediaFormat? = null
         for (i in 0 until extractor.trackCount) {

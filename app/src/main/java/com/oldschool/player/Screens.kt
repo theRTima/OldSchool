@@ -83,7 +83,8 @@ fun AlbumsScreen(
     onOpen: (String) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
-    onPlaylists: () -> Unit
+    onPlaylists: () -> Unit,
+    onServers: () -> Unit
 ) {
     val context = LocalContext.current
     var tab by remember { mutableStateOf(0) }
@@ -123,6 +124,9 @@ fun AlbumsScreen(
                     }
                     Settings.BAR_PLAYLISTS -> IconButton(onClick = onPlaylists) {
                         Icon(painterResource(R.drawable.ic_playlist_add), contentDescription = "Playlists")
+                    }
+                    Settings.BAR_SERVERS -> IconButton(onClick = onServers) {
+                        Icon(painterResource(R.drawable.ic_servers), contentDescription = "Servers")
                     }
                     Settings.BAR_SETTINGS -> IconButton(onClick = onSettings) {
                         Icon(painterResource(R.drawable.ic_tune), contentDescription = "Settings")
@@ -1243,6 +1247,7 @@ private fun barInfo(key: String): Pair<Int, String> = when (key) {
     Settings.BAR_TRACKS -> R.drawable.ic_list to "Tracks"
     Settings.BAR_SEARCH -> R.drawable.ic_search to "Search"
     Settings.BAR_PLAYLISTS -> R.drawable.ic_playlist_add to "Playlists"
+    Settings.BAR_SERVERS -> R.drawable.ic_servers to "Servers"
     else -> R.drawable.ic_tune to "Settings"
 }
 

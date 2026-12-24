@@ -14,7 +14,8 @@ object Settings {
     const val BAR_SEARCH = "search"
     const val BAR_PLAYLISTS = "playlists"
     const val BAR_SETTINGS = "settings"
-    val barDefault = listOf(BAR_ALBUMS, BAR_TRACKS, BAR_SEARCH, BAR_PLAYLISTS, BAR_SETTINGS)
+    const val BAR_SERVERS = "servers"
+    val barDefault = listOf(BAR_ALBUMS, BAR_TRACKS, BAR_SEARCH, BAR_PLAYLISTS, BAR_SERVERS, BAR_SETTINGS)
 
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
 

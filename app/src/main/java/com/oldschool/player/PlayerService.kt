@@ -55,6 +55,33 @@ class PlayerService : Service() {
         const val EXTRA_NEXT = "next"
         const val EXTRA_PLAYLIST = "playlist"
         const val EXTRA_SHUFFLE = "shuffle"
+        const val ACTION_PLAY_REMOTE = "com.oldschool.player.PLAY_REMOTE"
+        const val EXTRA_REMOTE = "remote"
+        const val EXTRA_REMOTE_INDEX = "remote_index"
+
+        fun playRemote(context: Context, tracks: List<AudioFile>, index: Int) {
+            val arr = org.json.JSONArray()
+            for (t in tracks) {
+                val o = org.json.JSONObject()
+                o.put("id", t.id)
+                o.put("path", t.path)
+                o.put("title", t.title)
+                o.put("artist", t.artist)
+                o.put("album", t.album)
+                o.put("albumId", t.albumId)
+                o.put("duration", t.duration)
+                o.put("size", t.size)
+                o.put("bitrate", t.bitrate)
+                o.put("sampleRate", t.sampleRate)
+                o.put("bits", t.bits)
+                o.put("mime", t.mime)
+                arr.put(o)
+            }
+            val i = Intent(context, PlayerService::class.java).setAction(ACTION_PLAY_REMOTE)
+            i.putExtra(EXTRA_REMOTE, arr.toString())
+            i.putExtra(EXTRA_REMOTE_INDEX, index)
+            context.startService(i)
+        }
 
         private const val CHANNEL_ID = "playback"
         private const val NOTIF_ID = 1
@@ -193,6 +220,10 @@ class PlayerService : Service() {
                         intent.getBooleanExtra(EXTRA_ALL, false) -> playAll(intent.getIntExtra(EXTRA_INDEX, 0), shuffle)
                         else -> playAt(intent.getIntExtra(EXTRA_INDEX, 0))
                     }
+                }
+                ACTION_PLAY_REMOTE -> {
+                    val raw = intent.getStringExtra(EXTRA_REMOTE)
+                    if (raw != null) playRemoteTracks(raw, intent.getIntExtra(EXTRA_REMOTE_INDEX, 0))
                 }
                 ACTION_ENQUEUE -> enqueue(intent.getStringExtra(EXTRA_PATH), intent.getBooleanExtra(EXTRA_NEXT, false))
                 ACTION_RESTORE -> restore()
@@ -476,6 +507,43 @@ class PlayerService : Service() {
             if (pos > 0) java.util.Collections.swap(playlist, 0, pos)
         }
         return 0
+    }
+
+    private fun playRemoteTracks(raw: String, index: Int) {
+        try {
+            val arr = org.json.JSONArray(raw)
+            val list = ArrayList<AudioFile>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                list.add(
+                    AudioFile(
+                        o.optLong("id"),
+                        o.optString("path"),
+                        o.optString("title"),
+                        o.optString("artist"),
+                        o.optString("album"),
+                        o.optLong("albumId"),
+                        o.optLong("duration"),
+                        o.optLong("size"),
+                        o.optInt("bitrate"),
+                        o.optInt("sampleRate"),
+                        o.optInt("bits"),
+                        o.optString("mime")
+                    )
+                )
+            }
+            if (list.isEmpty()) return
+            playlist.clear()
+            playlist.addAll(list)
+            queue.clear()
+            PlayerState.queueSize = 0
+            srcAlbum = null
+            srcAll = false
+            srcQuery = null
+            srcPlaylist = null
+            playAt(index.coerceIn(0, list.size - 1))
+        } catch (e: Exception) {
+        }
     }
 
     private fun playAt(i: Int) {

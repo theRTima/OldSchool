@@ -97,6 +97,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object NowPlaying : Screen
     data object Playlists : Screen
+    data object Servers : Screen
     data class PlaylistDetail(val id: String) : Screen
 }
 
@@ -148,12 +149,14 @@ fun App() {
                     onOpen = { stack.add(Screen.AlbumDetail(it)) },
                     onSearch = { stack.add(Screen.Search) },
                     onSettings = { stack.add(Screen.Settings) },
-                    onPlaylists = { stack.add(Screen.Playlists) }
+                    onPlaylists = { stack.add(Screen.Playlists) },
+                    onServers = { stack.add(Screen.Servers) }
                 )
                 is Screen.AlbumDetail -> AlbumScreen(s.path)
                 Screen.Search -> SearchScreen()
                 Screen.Settings -> SettingsScreen()
                 Screen.NowPlaying -> NowPlayingScreen()
+                Screen.Servers -> ServersScreen()
                 Screen.Playlists -> PlaylistsScreen(onOpen = { stack.add(Screen.PlaylistDetail(it)) })
                 is Screen.PlaylistDetail -> PlaylistScreen(s.id)
             }
