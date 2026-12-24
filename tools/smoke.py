@@ -293,6 +293,40 @@ def t_playlist():
     back(2)
 
 
+@step("format info: 96 kHz 24 bit FLAC and 48 kHz 16 bit WAV")
+def t_formats():
+    for _ in range(4):
+        if find(nodes(), text=ALBUM):
+            break
+        back()
+    tap(text=ALBUM, timeout=40)
+    row = wait(text="tone96")
+    tap_node(row)
+    time.sleep(2)
+    tones = sorted([n for n in nodes() if n["text"] == "tone96"], key=lambda n: -n["y1"])
+    tap_node(tones[0])
+    wait(contains="96 kHz")
+    wait(contains="24 bit")
+    wait(contains="FLAC")
+    back(2)
+    for _ in range(4):
+        if find(nodes(), text="wav48"):
+            break
+        if find(nodes(), contains="Albums ("):
+            break
+        back()
+    tap(text="wav48", timeout=40)
+    row = wait(text="tone48")
+    tap_node(row)
+    time.sleep(2)
+    tones = sorted([n for n in nodes() if n["text"] == "tone48"], key=lambda n: -n["y1"])
+    tap_node(tones[0])
+    wait(contains="48 kHz")
+    wait(contains="16 bit")
+    wait(contains="WAV")
+    back(2)
+
+
 @step("seek and background")
 def t_seek_background():
     for _ in range(3):
@@ -329,12 +363,23 @@ def t_kill():
     sh(f"am kill {PKG}")
     time.sleep(1)
     sh(f"am start -W -n {PKG}/.MainActivity")
-    wait(contains="Albums (", timeout=40)
+    end = time.time() + 45
+    focus = ""
+    while time.time() < end:
+        focus = sh("dumpsys window | grep mCurrentFocus")
+        if PKG in focus:
+            return
+        time.sleep(2)
+    raise AssertionError("app not in foreground after kill: " + focus.strip())
 
 
 @step("rapid taps")
 def t_rapid():
-    n = wait(text=ALBUM)
+    for _ in range(4):
+        if find(nodes(), text=ALBUM):
+            break
+        back()
+    n = wait(text=ALBUM, timeout=40)
     x = (n["x1"] + n["x2"]) // 2
     y = (n["y1"] + n["y2"]) // 2
     for _ in range(8):
@@ -376,7 +421,7 @@ def run():
     print("== setup")
     setup()
     for fn in (t_albums, t_open_album, t_play, t_transport, t_back_to_albums,
-               t_search, t_tracks, t_settings, t_playlist, t_seek_background, t_kill,
+               t_search, t_tracks, t_settings, t_playlist, t_formats, t_seek_background, t_kill,
                t_rapid, t_monkey, t_restart):
         name = fn._step_name
         try:
