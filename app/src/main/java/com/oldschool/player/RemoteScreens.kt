@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -538,12 +542,14 @@ private fun rememberRemoteCoverTint(url: String): Int? {
     return tint
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlbum, onBack: () -> Unit) {
     val context = LocalContext.current
     val tracks = SubsonicSession.tracks
     var error by remember { mutableStateOf("") }
     var reload by remember { mutableStateOf(0) }
+    var downloadAsk by remember { mutableStateOf<RemoteTrack?>(null) }
     LaunchedEffect(album, reload) {
         if (SubsonicSession.tracks == null) {
             try {
@@ -604,6 +610,12 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                     )
                 }
                 IconButton(onClick = {
+                    val all = tracks
+                    if (!all.isNullOrEmpty()) Downloads.downloadAlbum(context, client, album, all)
+                }) {
+                    Icon(painterResource(R.drawable.ic_download), contentDescription = "Download album")
+                }
+                IconButton(onClick = {
                     SubsonicSession.tracks = null
                     error = ""
                     try {
@@ -630,10 +642,13 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                if (files.isNotEmpty()) PlayerService.playRemote(context, files, i)
-                            }
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .combinedClickable(
+                                onClick = {
+                                    if (files.isNotEmpty()) PlayerService.playRemote(context, files, i)
+                                },
+                                onLongClick = { downloadAsk = t }
+                            )
+                            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -644,8 +659,42 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        val pct = Downloads.progress[t.id]
+                        if (pct != null) {
+                            Text(
+                                pct.toString() + "%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            IconButton(onClick = { Downloads.downloadTrack(context, client, album, t) }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_download),
+                                    contentDescription = "Download track",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
                 }
+            }
+            val ask = downloadAsk
+            if (ask != null) {
+                AlertDialog(
+                    onDismissRequest = { downloadAsk = null },
+                    title = { Text(ask.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    text = { Text("Download this track?") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            downloadAsk = null
+                            Downloads.downloadTrack(context, client, album, ask)
+                        }) { Text("Download") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { downloadAsk = null }) { Text("Cancel") }
+                    }
+                )
             }
         }
     }
