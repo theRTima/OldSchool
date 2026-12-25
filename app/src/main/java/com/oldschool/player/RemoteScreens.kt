@@ -609,11 +609,12 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = {
-                    val all = tracks
-                    if (!all.isNullOrEmpty()) Downloads.downloadAlbum(context, client, album, all)
-                }) {
-                    Icon(painterResource(R.drawable.ic_download), contentDescription = "Download album")
+                val allTracks = tracks
+                val albumDone = allTracks != null && allTracks.isNotEmpty() && allTracks.all { Downloads.downloaded[it.id] == true }
+                if (allTracks != null && allTracks.isNotEmpty() && !albumDone) {
+                    IconButton(onClick = { Downloads.downloadAlbum(context, client, album, allTracks) }) {
+                        Icon(painterResource(R.drawable.ic_download), contentDescription = "Download album")
+                    }
                 }
                 IconButton(onClick = {
                     SubsonicSession.tracks = null
@@ -636,6 +637,7 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                 Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             }
             val files = remember(list) { client.audioFiles(album, list) }
+            LaunchedEffect(list) { Downloads.checkDownloaded(context, album, list) }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(list) { t ->
                     val i = list.indexOf(t)
@@ -666,7 +668,7 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                        } else {
+                        } else if (Downloads.downloaded[t.id] != true) {
                             IconButton(onClick = { Downloads.downloadTrack(context, client, album, t) }) {
                                 Icon(
                                     painterResource(R.drawable.ic_download),

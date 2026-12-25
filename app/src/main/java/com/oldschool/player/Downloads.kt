@@ -27,6 +27,7 @@ import java.net.URL
 object Downloads {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val progress = mutableStateMapOf<String, Int>()
+    val downloaded = mutableStateMapOf<String, Boolean>()
 
     private fun toast(ctx: Context, text: String) {
         Handler(Looper.getMainLooper()).post { Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show() }
@@ -57,6 +58,7 @@ object Downloads {
         scope.launch {
             val err = save(app, server, album, track)
             progress.remove(track.id)
+            downloaded[track.id] = err == null
             toast(app, if (err == null) "Saved " + track.title else "Failed: " + err)
         }
     }
@@ -72,6 +74,7 @@ object Downloads {
                 async {
                     val err = save(app, server, album, t)
                     progress.remove(t.id)
+                    downloaded[t.id] = err == null
                     err
                 }
             }.awaitAll()
@@ -81,15 +84,57 @@ object Downloads {
         }
     }
 
+    private fun fileName(t: RemoteTrack): String {
+        val ext = t.suffix.ifEmpty { "flac" }.lowercase()
+        return sanitize(t.title.ifEmpty { t.id }) + "." + ext
+    }
+
+    private fun folderRel(album: RemoteAlbum, t: RemoteTrack): String {
+        val artist = album.artist.ifEmpty { t.artist }
+        val albumName = album.name.ifEmpty { t.album }
+        return Environment.DIRECTORY_MUSIC + "/OldSchool/" +
+            sanitize(artist).ifEmpty { "Unknown artist" } + " - " +
+            sanitize(albumName).ifEmpty { "Unknown album" } + "/"
+    }
+
+    fun checkDownloaded(context: Context, album: RemoteAlbum, tracks: List<RemoteTrack>) {
+        if (tracks.isEmpty()) return
+        val app = context.applicationContext
+        scope.launch {
+            val folder = folderRel(album, tracks[0])
+            if (Build.VERSION.SDK_INT >= 29) {
+                val names = HashSet<String>()
+                try {
+                    val cols = arrayOf(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val sel = MediaStore.MediaColumns.RELATIVE_PATH + "=?"
+                    app.contentResolver.query(
+                        MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols, sel, arrayOf(folder), null
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val n = c.getString(0)
+                            if (n != null) names.add(n)
+                        }
+                    }
+                } catch (e: Exception) {
+                }
+                for (t in tracks) {
+                    if (!progress.containsKey(t.id)) downloaded[t.id] = names.contains(fileName(t))
+                }
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), folder.removePrefix(Environment.DIRECTORY_MUSIC + "/"))
+                for (t in tracks) {
+                    if (!progress.containsKey(t.id)) downloaded[t.id] = File(dir, fileName(t)).exists()
+                }
+            }
+        }
+    }
+
     private fun save(app: Context, server: Subsonic, album: RemoteAlbum, t: RemoteTrack): String? {
         val ext = t.suffix.ifEmpty { "flac" }.lowercase()
         val artist = t.artist.ifEmpty { album.artist }
         val albumName = t.album.ifEmpty { album.name }
-        val folderArtist = album.artist.ifEmpty { artist }
-        val folderAlbum = album.name.ifEmpty { albumName }
-        val name = sanitize(t.title.ifEmpty { t.id }) + "." + ext
-        val folder = "OldSchool/" + sanitize(folderArtist).ifEmpty { "Unknown artist" } + " - " +
-            sanitize(folderAlbum).ifEmpty { "Unknown album" }
+        val name = fileName(t)
+        val folder = folderRel(album, t).removePrefix(Environment.DIRECTORY_MUSIC + "/").trimEnd('/')
         val url = server.streamUrl(t.id)
         if (Build.VERSION.SDK_INT >= 29) {
             return saveModern(app, url, t, artist, albumName, folder, name, ext)
