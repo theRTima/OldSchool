@@ -263,14 +263,14 @@ class Player {
             val sliceMax = maxOf(rend.frameBytes, (WRITE_SLICE / rend.frameBytes) * rend.frameBytes)
             val created = AudioTrackSink.create(outFormat.sampleRate, outFormat.channels, outFormat.encoding, audioManager)
             s = created
-            bitPerfect = created.bitPerfectPreferred
             val paused0 = startPaused
             synchronized(lock) {
                 if (cancelled()) return
                 sink = created
                 playing = false
+                bitPerfect = created.bitPerfectPreferred
             }
-            listener?.onTrackStarted(current, firstDecoder.sampleRate, firstDecoder.channels)
+            if (!cancelled()) listener?.onTrackStarted(current, firstDecoder.sampleRate, firstDecoder.channels)
             if (cancelled()) return
             try {
                 created.setVolume(if (paused0) gain else 0f)
@@ -295,8 +295,10 @@ class Player {
                         Thread.sleep(if (playing) 4L else 20L)
                     }
                 }
-                trackNative = rend.nativePath
-                dspActiveFlag = rend.dspActive
+                if (!cancelled() && seekRequest.get() < 0) {
+                    trackNative = rend.nativePath
+                    dspActiveFlag = rend.dspActive
+                }
             }
             var pending = primed
             while (!cancelled()) {
@@ -369,6 +371,10 @@ class Player {
                         nextDecoder.close()
                         continue
                     }
+                    if (cancelled()) {
+                        nextDecoder.close()
+                        break
+                    }
                     d.close()
                     dec = nextDecoder
                     current = next
@@ -377,7 +383,7 @@ class Player {
                     trackNative = false
                     dspActiveFlag = false
                     headBase = bytesWritten / rend.frameBytes
-                    listener?.onTrackStarted(current, nextDecoder.sampleRate, nextDecoder.channels)
+                    if (!cancelled()) listener?.onTrackStarted(current, nextDecoder.sampleRate, nextDecoder.channels)
                     continue
                 }
                 if (n == 0) continue
@@ -390,7 +396,6 @@ class Player {
                     rend.refreshActive()
                     dspActiveFlag = rend.dspActive
                     rend.processInput(srcFormat, raw, off, step)
-                    trackNative = rend.nativePath
                     flushPending()
                     off += step
                 }
