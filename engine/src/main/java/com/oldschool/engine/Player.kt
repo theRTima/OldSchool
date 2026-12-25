@@ -230,7 +230,6 @@ class Player {
         var current = first
         var dec: Decoder? = null
         var s: AudioTrackSink? = null
-        var renderer: Renderer? = null
         var errored = false
         val raw = ByteArray(CHUNK)
         fun cancelled(): Boolean = generation.get() != myId
@@ -261,7 +260,6 @@ class Player {
             sampleRate = firstDecoder.sampleRate
             val outFormat = StreamFormat(firstDecoder.sampleRate, outChannels, AudioFormat.ENCODING_PCM_16BIT)
             val rend = Renderer(outFormat, dspSettings)
-            renderer = rend
             val sliceMax = maxOf(rend.frameBytes, (WRITE_SLICE / rend.frameBytes) * rend.frameBytes)
             val created = AudioTrackSink.create(outFormat.sampleRate, outFormat.channels, outFormat.encoding, audioManager)
             s = created
@@ -310,8 +308,8 @@ class Player {
                     pending = CONSUMED
                     d.seekTo(sk)
                     rend.reset()
-                    trackNative = rend.nativePath
-                    dspActiveFlag = rend.dspActive
+                    trackNative = false
+                    dspActiveFlag = false
                     if (sink === created) {
                         try {
                             created.pause()
@@ -323,10 +321,6 @@ class Player {
                         }
                     }
                 }
-                rend.dspSettings = dspSettings
-                rend.refreshActive()
-                trackNative = rend.nativePath
-                dspActiveFlag = rend.dspActive
                 val n = if (pending != CONSUMED) {
                     val v = pending
                     pending = CONSUMED
@@ -344,15 +338,17 @@ class Player {
                     while (!playing && !cancelled() && seekRequest.get() < 0) Thread.sleep(20)
                     if (cancelled()) break
                     if (seekRequest.get() >= 0) continue
+                    rend.dspSettings = dspSettings
+                    rend.refreshActive()
+                    rend.endTrack()
+                    flushPending()
+                    if (cancelled()) break
+                    if (seekRequest.get() >= 0) continue
                     val next = nextProvider?.invoke(current)
-                    if (next == null || cancelled()) {
-                        rend.endTrack()
-                        flushPending()
+                    if (next == null) {
                         if (!cancelled()) fadeOutAndWait(created)
                         break
                     }
-                    rend.endTrack()
-                    flushPending()
                     if (cancelled()) break
                     val nextDecoder = try {
                         Decoder(next.path)
@@ -369,12 +365,17 @@ class Player {
                         nextDecoder.close()
                         break
                     }
+                    if (seekRequest.get() >= 0) {
+                        nextDecoder.close()
+                        continue
+                    }
                     d.close()
                     dec = nextDecoder
                     current = next
                     basePosMs = 0
                     rend.beginTrack()
-                    trackNative = rend.nativePath
+                    trackNative = false
+                    dspActiveFlag = false
                     headBase = bytesWritten / rend.frameBytes
                     listener?.onTrackStarted(current, nextDecoder.sampleRate, nextDecoder.channels)
                     continue
@@ -382,8 +383,17 @@ class Player {
                 if (n == 0) continue
                 if (d.channels <= 0) continue
                 val srcFormat = StreamFormat(d.sampleRate, d.channels, d.encoding)
-                rend.processInput(srcFormat, raw, n)
-                flushPending()
+                var off = 0
+                while (off < n && !cancelled() && seekRequest.get() < 0) {
+                    val step = minOf(n - off, INPUT_SLICE)
+                    rend.dspSettings = dspSettings
+                    rend.refreshActive()
+                    dspActiveFlag = rend.dspActive
+                    rend.processInput(srcFormat, raw, off, step)
+                    trackNative = rend.nativePath
+                    flushPending()
+                    off += step
+                }
                 if (cancelled()) break
             }
         } catch (e: Exception) {
@@ -466,7 +476,8 @@ class Player {
     }
 
     companion object {
-        private const val CHUNK = 64 * 1024
+        private const val CHUNK = 256 * 1024
+        private const val INPUT_SLICE = 32 * 1024
         private const val WRITE_SLICE = 32 * 1024
         private const val CONSUMED = Int.MIN_VALUE
         private const val FADE_IN_STEPS = 6

@@ -11,8 +11,13 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
         private set
 
     @Volatile
-    var nativePath: Boolean = true
+    var nativePath: Boolean = false
         private set
+
+    init {
+        require(format.sampleRate > 0) { "sample rate must be positive" }
+        require(format.channels == 1 || format.channels == 2) { "channels must be 1 or 2" }
+    }
 
     private val chain = Dsp(format.sampleRate, initialDsp)
     private val resCache = HashMap<Int, Resampler>()
@@ -34,8 +39,10 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
     fun pendingBytes(): Int = outLen
 
     fun writePending(sink: Sink, maxBytes: Int = Int.MAX_VALUE): Int {
-        if (outLen <= 0) return 0
-        val n = minOf(outLen, maxBytes)
+        if (outLen <= 0 || maxBytes <= 0) return 0
+        var n = minOf(outLen, maxBytes)
+        n -= n % frameBytes
+        if (n <= 0) return 0
         val w = sink.write(outBuf, outOff, n)
         if (w > 0) {
             outOff += w
@@ -51,9 +58,13 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
     }
 
     fun beginTrack() {
-        processedAny = false
-        nativePath = true
+        clearPending()
         carryLen = 0
+        resampler?.reset()
+        resampler = null
+        processedAny = false
+        nativePath = false
+        dspActive = false
         chain.reset()
     }
 
@@ -62,14 +73,7 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
     }
 
     fun reset() {
-        clearPending()
-        carryLen = 0
-        resampler?.reset()
-        resampler = null
-        processedAny = false
-        nativePath = true
-        dspActive = false
-        chain.reset()
+        beginTrack()
     }
 
     fun refreshActive() {
@@ -77,22 +81,23 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
         dspActive = chain.isActive(format.channels)
     }
 
-    fun processInput(src: StreamFormat, data: ByteArray, len: Int) {
-        if (len <= 0) return
+    fun processInput(src: StreamFormat, data: ByteArray, off: Int, len: Int) {
+        if (len <= 0 || off < 0 || off > data.size - len) return
         val srcChannels = src.channels
-        if (srcChannels <= 0) return
+        if (srcChannels <= 0 || src.sampleRate <= 0) return
         val inFrame = Pcm.bytesPerFrame(src.encoding, srcChannels)
         if (inFrame <= 0) return
         refreshActive()
-        val active = dspActive
         var srcBuf = data
+        var srcOff = off
         var total = len
         if (carryLen > 0) {
             val joined = carryLen + len
             if (joinBuf.size < joined) joinBuf = ByteArray(joined)
             System.arraycopy(carry, 0, joinBuf, 0, carryLen)
-            System.arraycopy(data, 0, joinBuf, carryLen, len)
+            System.arraycopy(data, off, joinBuf, carryLen, len)
             srcBuf = joinBuf
+            srcOff = 0
             total = joined
             carryLen = 0
         }
@@ -100,32 +105,41 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
         val rem = total - aligned
         if (rem > 0) {
             if (carry.size < inFrame) carry = ByteArray(inFrame)
-            System.arraycopy(srcBuf, aligned, carry, 0, rem)
+            System.arraycopy(srcBuf, srcOff + aligned, carry, 0, rem)
             carryLen = rem
         }
         if (aligned <= 0) return
         val sameRate = src.sampleRate == format.sampleRate
         val sameChannels = srcChannels == format.channels
         val sameEncoding = src.encoding == format.encoding
-        if (!active && sameRate && sameChannels && sameEncoding && !processedAny) {
-            append(srcBuf, 0, aligned)
+        if (!dspActive && sameRate && sameChannels && sameEncoding && !processedAny) {
+            append(srcBuf, srcOff, aligned)
+            nativePath = true
             return
         }
         nativePath = false
         processedAny = true
-        val srcFrames = aligned / inFrame
+        emitConverted(src, srcBuf, srcOff, aligned / inFrame)
+    }
+
+    fun processInput(src: StreamFormat, data: ByteArray, len: Int) {
+        processInput(src, data, 0, len)
+    }
+
+    private fun emitConverted(src: StreamFormat, srcBuf: ByteArray, srcOff: Int, srcFrames: Int) {
+        val srcChannels = src.channels
         val samples = srcFrames * srcChannels
         if (floatIn.size < samples) floatIn = FloatArray(samples)
-        Pcm.toFloat(srcBuf, 0, src.encoding, floatIn, 0, samples)
+        Pcm.toFloat(srcBuf, srcOff, src.encoding, floatIn, 0, samples)
         var buf = floatIn
         var frames = srcFrames
-        if (!sameChannels) {
+        if (srcChannels != format.channels) {
             val need = srcFrames * format.channels
             if (floatMapped.size < need) floatMapped = FloatArray(need)
             frames = Pcm.mapChannels(floatIn, srcFrames, srcChannels, floatMapped, format.channels)
             buf = floatMapped
         }
-        if (!sameRate) {
+        if (src.sampleRate != format.sampleRate) {
             var rs = resampler
             if (rs == null || rs.inRate != src.sampleRate || rs.outRate != format.sampleRate || rs.channels != format.channels) {
                 var cached = resCache[src.sampleRate]
