@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Theme.mode = Settings.theme(this)
         Theme.accent = Settings.accent(this)
+        Settings.topBarBottomState = Settings.topBarBottom(this)
         com.oldschool.engine.Library.applyFolders(Settings.folders(this))
         setContent {
             val view = LocalView.current
@@ -155,41 +157,67 @@ fun App() {
             PlayerService.command(context, PlayerService.ACTION_RESTORE)
         }
     }
-    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
-        Box(Modifier.weight(1f)) {
-            when (val s = stack.last()) {
-                Screen.Albums -> AlbumsScreen(
-                    tab = rootTab,
-                    onTab = { rootTab = it },
-                    onOpen = { stack.add(Screen.AlbumDetail(it)) },
-                    onSearch = { stack.add(Screen.Search) },
-                    onSettings = { stack.add(Screen.Settings) },
-                    onPlaylists = { stack.add(Screen.Playlists) },
-                    onServers = { stack.add(Screen.Servers) }
-                )
-                is Screen.AlbumDetail -> AlbumScreen(s.path)
-                Screen.Search -> SearchScreen()
-                Screen.Settings -> SettingsScreen()
-                Screen.NowPlaying -> NowPlayingScreen()
-                Screen.Servers -> Column(Modifier.fillMaxSize()) {
-                    AppTopBar(
-                        current = Settings.BAR_SERVERS,
-                        onAlbums = { rootTab = 0; stack.clear(); stack.add(Screen.Albums) },
-                        onTracks = { rootTab = 1; stack.clear(); stack.add(Screen.Albums) },
-                        onSearch = { stack.add(Screen.Search) },
-                        onPlaylists = { stack.add(Screen.Playlists) },
-                        onServers = { },
-                        onSettings = { stack.add(Screen.Settings) }
-                    )
-                    ServersScreen()
+    val current = stack.last()
+    val showBar = current == Screen.Albums || current == Screen.Servers
+    val barCurrent = if (current == Screen.Servers) Settings.BAR_SERVERS
+        else if (rootTab == 0) Settings.BAR_ALBUMS else Settings.BAR_TRACKS
+    val bar: @Composable () -> Unit = {
+        AppTopBar(
+            current = barCurrent,
+            onAlbums = {
+                rootTab = 0
+                if (current == Screen.Servers) {
+                    stack.clear()
+                    stack.add(Screen.Albums)
                 }
-                Screen.Playlists -> PlaylistsScreen(onOpen = { stack.add(Screen.PlaylistDetail(it)) })
-                is Screen.PlaylistDetail -> PlaylistScreen(s.id)
+            },
+            onTracks = {
+                rootTab = 1
+                if (current == Screen.Servers) {
+                    stack.clear()
+                    stack.add(Screen.Albums)
+                }
+            },
+            onSearch = { stack.add(Screen.Search) },
+            onPlaylists = { stack.add(Screen.Playlists) },
+            onServers = { if (current != Screen.Servers) stack.add(Screen.Servers) },
+            onSettings = { stack.add(Screen.Settings) }
+        )
+    }
+    val barAtBottom = Settings.topBarBottomState
+    val noticeBottom = 12.dp +
+        (if (current != Screen.NowPlaying) 56.dp else 0.dp) +
+        (if (showBar && barAtBottom) 48.dp else 0.dp)
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+            if (showBar && !barAtBottom) bar()
+            Box(Modifier.weight(1f)) {
+                when (val s = stack.last()) {
+                    Screen.Albums -> AlbumsScreen(
+                        tab = rootTab,
+                        onOpen = { stack.add(Screen.AlbumDetail(it)) }
+                    )
+                    is Screen.AlbumDetail -> AlbumScreen(s.path)
+                    Screen.Search -> SearchScreen()
+                    Screen.Settings -> SettingsScreen()
+                    Screen.NowPlaying -> NowPlayingScreen()
+                    Screen.Servers -> ServersScreen()
+                    Screen.Playlists -> PlaylistsScreen(onOpen = { stack.add(Screen.PlaylistDetail(it)) })
+                    is Screen.PlaylistDetail -> PlaylistScreen(s.id)
+                }
             }
+            if (stack.last() != Screen.NowPlaying) {
+                MiniPlayer(onOpen = { stack.add(Screen.NowPlaying) })
+            }
+            if (showBar && barAtBottom) bar()
         }
-        if (stack.last() != Screen.NowPlaying) {
-            MiniPlayer(onOpen = { stack.add(Screen.NowPlaying) })
-        }
+        NoticeHost(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(start = 8.dp, end = 8.dp, bottom = noticeBottom)
+        )
     }
 }
 

@@ -151,12 +151,7 @@ fun AppTopBar(
 @Composable
 fun AlbumsScreen(
     tab: Int,
-    onTab: (Int) -> Unit,
-    onOpen: (String) -> Unit,
-    onSearch: () -> Unit,
-    onSettings: () -> Unit,
-    onPlaylists: () -> Unit,
-    onServers: () -> Unit
+    onOpen: (String) -> Unit
 ) {
     val context = LocalContext.current
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
@@ -166,15 +161,6 @@ fun AlbumsScreen(
         albums = withContext(Dispatchers.IO) { Library.albums(context) }
     }
     Column(Modifier.fillMaxSize()) {
-        AppTopBar(
-            current = if (tab == 0) Settings.BAR_ALBUMS else Settings.BAR_TRACKS,
-            onAlbums = { onTab(0) },
-            onTracks = { onTab(1) },
-            onSearch = onSearch,
-            onPlaylists = onPlaylists,
-            onServers = onServers,
-            onSettings = onSettings
-        )
         Row(
             Modifier
                 .fillMaxWidth()
@@ -403,6 +389,12 @@ private fun searchServers(context: Context, query: String): List<RemoteGroup> {
                 out.add(RemoteGroup("subsonic", "Subsonic · " + srv.name.ifEmpty { srv.url }, files = files))
             }
         } catch (e: Exception) {
+            // Per-server failures only; the 15 s key interval keeps typing from spamming popups.
+            Notices.show(
+                "Can't search " + srv.name.ifEmpty { srv.url } + ": " + (e.message ?: "failed"),
+                key = "search:" + srv.url,
+                minIntervalMs = 15_000L
+            )
         }
     }
     val mpd = MpdSession.client
@@ -413,6 +405,11 @@ private fun searchServers(context: Context, query: String): List<RemoteGroup> {
                 out.add(RemoteGroup("mpd", "MPD · " + MpdSession.host, mpdEntries = found))
             }
         } catch (e: Exception) {
+            Notices.show(
+                "MPD search failed: " + (e.message ?: "failed"),
+                key = "search:mpd",
+                minIntervalMs = 15_000L
+            )
         }
     }
     return out
@@ -466,8 +463,11 @@ fun SearchScreen() {
         delay(450)
         try {
             remote = withContext(Dispatchers.IO) { searchServers(context, q) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             remote = emptyList()
+            Notices.show("Search failed: " + (e.message ?: "unknown error"), key = "search", minIntervalMs = 15_000L)
         }
         searching = false
     }
@@ -524,7 +524,10 @@ fun SearchScreen() {
                                         withContext(Dispatchers.IO) {
                                             try {
                                                 MpdSession.client?.playUri(e.path)
+                                            } catch (ex: kotlinx.coroutines.CancellationException) {
+                                                throw ex
                                             } catch (ex: Exception) {
+                                                Notices.show("MPD: " + (ex.message ?: "Command failed"))
                                             }
                                         }
                                     }
@@ -772,14 +775,11 @@ fun PlaylistScreen(id: String) {
 @Composable
 fun SettingsScreen() {
     val context = LocalContext.current
-    var view by remember { mutableStateOf(Settings.view(context)) }
     var cols by remember { mutableStateOf(Settings.gridCols(context)) }
     var lock by remember { mutableStateOf(Settings.lockScreen(context)) }
-    var shuffle by remember { mutableStateOf(Settings.shuffle(context)) }
     var repeat by remember { mutableStateOf(Settings.repeat(context)) }
     var volSkip by remember { mutableStateOf(Settings.volumeSkip(context)) }
     var keepAlive by remember { mutableStateOf(Settings.keepAlive(context)) }
-    var sort by remember { mutableStateOf(Settings.trackSort(context)) }
     var folders by remember { mutableStateOf(Settings.folders(context)) }
     var bar by remember { mutableStateOf(Settings.topBar(context)) }
     var barRowPx by remember { mutableStateOf(0) }
@@ -806,6 +806,8 @@ fun SettingsScreen() {
                 Settings.setFolders(context, folders)
                 Library.applyFolders(folders)
                 rescan++
+            } else if (path == null) {
+                Notices.show("Can't use the selected folder")
             }
         }
     }
@@ -845,9 +847,22 @@ fun SettingsScreen() {
                 coverTheme = it
                 Settings.setCoverTheme(context, it)
             }
+            ChoiceRow(R.drawable.ic_album, "Covers per row", listOf("2", "3", "4"), cols - 2) { i ->
+                cols = i + 2
+                Settings.setGridCols(context, cols)
+            }
         }
 
         Section("Top bar") {
+            ChoiceRow(
+                R.drawable.ic_more_vert,
+                "Top bar position",
+                listOf("Top", "Bottom"),
+                if (Settings.topBarBottomState) 1 else 0
+            ) { i ->
+                Settings.topBarBottomState = i == 1
+                Settings.setTopBarBottom(context, i == 1)
+            }
             for (key in bar) {
                 key(key) {
                     TopBarRow(
@@ -917,25 +932,9 @@ fun SettingsScreen() {
             ActionRow(R.drawable.ic_refresh, "Rescan library", counts) {
                 rescan++
             }
-            ChoiceRow(R.drawable.ic_grid, "Album view", listOf("List", "Grid"), view) { v ->
-                view = v
-                Settings.setView(context, v)
-            }
-            ChoiceRow(R.drawable.ic_album, "Covers per row", listOf("2", "3", "4"), cols - 2) { i ->
-                cols = i + 2
-                Settings.setGridCols(context, cols)
-            }
-            ChoiceRow(R.drawable.ic_list, "Sort tracks by", listOf("Title", "Artist", "Album", "Length"), sort) { i ->
-                sort = i
-                Settings.setTrackSort(context, i)
-            }
         }
 
         Section("Playback") {
-            ToggleRow(R.drawable.ic_shuffle, "Shuffle album", shuffle) {
-                shuffle = it
-                Settings.setShuffle(context, it)
-            }
             ChoiceRow(R.drawable.ic_repeat, "Repeat", listOf("Off", "All", "One"), repeat) { i ->
                 repeat = i
                 Settings.setRepeat(context, i)
@@ -944,10 +943,19 @@ fun SettingsScreen() {
                 volSkip = it
                 Settings.setVolumeSkip(context, it)
             }
+        }
+
+        Section("Audio") {
             ToggleRow(R.drawable.ic_power, "Keep audio output alive", keepAlive) {
                 keepAlive = it
                 Settings.setKeepAlive(context, it)
             }
+            Text(
+                "Bit-perfect mode turns on by itself on Android 14+ when the output device accepts the track's exact format (sample rate, channels, encoding).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            )
         }
 
         Section("Lock screen") {
@@ -956,13 +964,6 @@ fun SettingsScreen() {
                 Settings.setLockScreen(context, it)
             }
         }
-
-        Text(
-            "Bit-perfect mode turns on by itself on Android 14+ when the output device accepts the track's exact format (sample rate, channels, encoding).",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-        )
     }
 }
 

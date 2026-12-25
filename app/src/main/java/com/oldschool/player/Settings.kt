@@ -1,6 +1,9 @@
 package com.oldschool.player
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 
 object Settings {
     const val VIEW_LIST = 0
@@ -18,6 +21,11 @@ object Settings {
     val barDefault = listOf(BAR_ALBUMS, BAR_TRACKS, BAR_SEARCH, BAR_PLAYLISTS, BAR_SERVERS, BAR_SETTINGS)
 
     private fun prefs(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var topBarBottomState by mutableStateOf(false)
+
+    fun topBarBottom(c: Context) = prefs(c).getBoolean("top_bar_bottom", false)
+    fun setTopBarBottom(c: Context, on: Boolean) = prefs(c).edit().putBoolean("top_bar_bottom", on).apply()
 
     fun topBar(c: Context): List<String> {
         val raw = prefs(c).getString("top_bar", null) ?: return barDefault
@@ -60,9 +68,6 @@ object Settings {
 
     fun lockScreen(c: Context) = prefs(c).getBoolean("lockscreen", true)
     fun setLockScreen(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lockscreen", on).apply()
-
-    fun shuffle(c: Context) = prefs(c).getBoolean("shuffle", false)
-    fun setShuffle(c: Context, on: Boolean) = prefs(c).edit().putBoolean("shuffle", on).apply()
 
     fun volumeSkip(c: Context) = prefs(c).getBoolean("volume_skip", true)
     fun setVolumeSkip(c: Context, on: Boolean) = prefs(c).edit().putBoolean("volume_skip", on).apply()

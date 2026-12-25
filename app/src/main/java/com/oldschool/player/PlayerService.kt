@@ -223,7 +223,7 @@ class PlayerService : Service() {
             }
 
             override fun onError(file: AudioFile, message: String) {
-                handler.post { onError(file) }
+                handler.post { onError(file, message) }
             }
         }
     }
@@ -415,7 +415,8 @@ class PlayerService : Service() {
         }
     }
 
-    private fun onError(file: AudioFile) {
+    private fun onError(file: AudioFile, message: String) {
+        Notices.show("Can't play " + file.title.ifEmpty { file.path } + ": " + message)
         if (errorCount >= playlist.size) {
             errorCount = 0
             pause()
@@ -518,23 +519,13 @@ class PlayerService : Service() {
     }
 
     private fun arrange(startIndex: Int, force: Boolean = false): Int {
-        if (playlist.size <= 1) return startIndex
-        if (force) {
-            val previous = PlayerState.track?.path
-            var tries = 0
-            do {
-                playlist.shuffle()
-                tries++
-            } while (playlist[0].path == previous && tries < 8)
-            return 0
-        }
-        if (!Settings.shuffle(this)) return startIndex
-        val picked = playlist.getOrNull(startIndex)
-        playlist.shuffle()
-        if (picked != null) {
-            val pos = playlist.indexOf(picked)
-            if (pos > 0) java.util.Collections.swap(playlist, 0, pos)
-        }
+        if (playlist.size <= 1 || !force) return startIndex
+        val previous = PlayerState.track?.path
+        var tries = 0
+        do {
+            playlist.shuffle()
+            tries++
+        } while (playlist[0].path == previous && tries < 8)
         return 0
     }
 
@@ -574,6 +565,7 @@ class PlayerService : Service() {
             srcPlaylist = null
             playAt(index.coerceIn(0, list.size - 1))
         } catch (e: Exception) {
+            Notices.show("Can't play remote queue: " + (e.message ?: "invalid data"))
         }
     }
 

@@ -192,11 +192,14 @@ class Subsonic(val server: Server) {
         }
     }
 
-    fun ping(): Boolean {
+    fun ping(): Boolean = pingError() == null
+
+    /** Null when the server answered the ping, otherwise a short reason ("HTTP 401", timeout, ...). */
+    fun pingError(): String? {
         return try {
-            call("ping").optString("status") == "ok"
+            if (call("ping").optString("status") == "ok") null else "Server error"
         } catch (e: Exception) {
-            false
+            e.message ?: e.javaClass.simpleName
         }
     }
 

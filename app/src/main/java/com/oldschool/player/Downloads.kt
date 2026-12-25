@@ -59,7 +59,8 @@ object Downloads {
             val err = save(app, server, album, track)
             progress.remove(track.id)
             downloaded[track.id] = err == null
-            toast(app, if (err == null) "Saved " + track.title else "Failed: " + err)
+            if (err == null) toast(app, "Saved " + track.title)
+            else Notices.show("Download failed: " + track.title + " — " + err)
         }
     }
 
@@ -80,7 +81,8 @@ object Downloads {
             }.awaitAll()
             val ok = results.count { it == null }
             val first = results.firstOrNull { it != null }
-            toast(app, if (first == null) "Album saved (" + ok + ")" else "Saved " + ok + " of " + todo.size + ": " + first)
+            if (first == null) toast(app, "Album saved (" + ok + ")")
+            else Notices.show("Download failed: ${todo.size - ok} of ${todo.size} tracks — $first")
         }
     }
 

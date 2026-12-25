@@ -61,6 +61,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import java.io.File
 import androidx.compose.material3.Slider
 import com.oldschool.engine.Covers
@@ -135,6 +136,10 @@ private fun SubsonicServersTab() {
     val album = SubsonicSession.album
     val server = SubsonicSession.server
     if (album != null && server != null) {
+        BackHandler {
+            SubsonicSession.album = null
+            SubsonicSession.tracks = null
+        }
         RemoteAlbumTracks(Subsonic(server), server, album) {
             SubsonicSession.album = null
             SubsonicSession.tracks = null
@@ -142,6 +147,7 @@ private fun SubsonicServersTab() {
         return
     }
     if (server != null) {
+        BackHandler { SubsonicSession.closeServer() }
         RemoteAlbums(
             Subsonic(server),
             server,
@@ -154,6 +160,9 @@ private fun SubsonicServersTab() {
         return
     }
     if (adding) {
+        if (servers.isNotEmpty()) {
+            BackHandler { adding = false }
+        }
         ServerForm(
             onCancel = { if (servers.isNotEmpty()) adding = false },
             onSaved = { s ->
@@ -353,12 +362,14 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
                     status = "Connecting…"
                     scope.launch {
                         val s = Server(name.ifBlank { url }, url.trim(), user, password)
-                        val ok = withContext(Dispatchers.IO) { Subsonic(s).ping() }
+                        val err = withContext(Dispatchers.IO) { Subsonic(s).pingError() }
                         busy = false
-                        if (ok) {
+                        if (err == null) {
                             onSaved(s)
                         } else {
-                            status = "Can't reach the server. Check the URL and credentials."
+                            val msg = "Can't reach the server: $err"
+                            status = msg
+                            Notices.show(msg, key = "serverform:" + s.url)
                         }
                     }
                 }
@@ -389,23 +400,31 @@ private fun RemoteAlbums(
     LaunchedEffect(server, reload) {
         if (SubsonicSession.albums == null) {
             try {
-                SubsonicSession.albums = withContext(Dispatchers.IO) {
-                    val file = albumsCacheFile(context, server)
-                    val cached = loadAlbumsDisk(file)
-                    if (cached.isNotEmpty()) {
-                        cached
-                    } else {
-                        val list = client.albums()
-                        try {
-                            file.writeText(albumsToJson(list))
-                        } catch (e: Exception) {
-                        }
-                        list
-                    }
+                // Show cached albums right away, then refresh from the server so an
+                // unreachable server is reported even when the page was opened before.
+                val cached = withContext(Dispatchers.IO) {
+                    loadAlbumsDisk(albumsCacheFile(context, server))
                 }
+                if (cached.isNotEmpty()) SubsonicSession.albums = cached
+                val fresh = withContext(Dispatchers.IO) {
+                    val file = albumsCacheFile(context, server)
+                    val list = client.albums()
+                    try {
+                        file.writeText(albumsToJson(list))
+                    } catch (e: Exception) {
+                    }
+                    list
+                }
+                SubsonicSession.albums = fresh
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                error = e.message ?: "Failed to load"
-                SubsonicSession.albums = emptyList()
+                val msg = e.message ?: "Failed to load"
+                Notices.show("Can't load albums from " + server.name.ifEmpty { server.url } + ": " + msg)
+                if (SubsonicSession.albums == null) {
+                    error = msg
+                    SubsonicSession.albums = emptyList()
+                }
             }
         }
     }
@@ -553,23 +572,29 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
     LaunchedEffect(album, reload) {
         if (SubsonicSession.tracks == null) {
             try {
-                SubsonicSession.tracks = withContext(Dispatchers.IO) {
-                    val file = tracksCacheFile(context, album)
-                    val cached = loadTracksDisk(file)
-                    if (cached.isNotEmpty()) {
-                        cached
-                    } else {
-                        val list = client.album(album.id)
-                        try {
-                            file.writeText(tracksToJson(list))
-                        } catch (e: Exception) {
-                        }
-                        list
-                    }
+                val cached = withContext(Dispatchers.IO) {
+                    loadTracksDisk(tracksCacheFile(context, album))
                 }
+                if (cached.isNotEmpty()) SubsonicSession.tracks = cached
+                val fresh = withContext(Dispatchers.IO) {
+                    val file = tracksCacheFile(context, album)
+                    val list = client.album(album.id)
+                    try {
+                        file.writeText(tracksToJson(list))
+                    } catch (e: Exception) {
+                    }
+                    list
+                }
+                SubsonicSession.tracks = fresh
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                error = e.message ?: "Failed to load"
-                SubsonicSession.tracks = emptyList()
+                val msg = e.message ?: "Failed to load"
+                Notices.show("Can't load tracks of " + album.name.ifEmpty { album.id } + ": " + msg)
+                if (SubsonicSession.tracks == null) {
+                    error = msg
+                    SubsonicSession.tracks = emptyList()
+                }
             }
         }
     }
@@ -818,11 +843,16 @@ private fun MpdTab() {
                     try {
                         MpdSession.refresh()
                         MpdSession.loadDir("")
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: Exception) {
+                        Notices.show("MPD: " + (e.message ?: "Failed to load library"))
                     }
                 }
             } else {
-                MpdSession.error = "Can't connect to ${h.trim()}:$p"
+                val msg = "Can't connect to ${h.trim()}:$p"
+                MpdSession.error = msg
+                Notices.show(msg)
             }
         }
     }
@@ -832,8 +862,12 @@ private fun MpdTab() {
             withContext(Dispatchers.IO) {
                 try {
                     action()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    MpdSession.error = e.message ?: "Command failed"
+                    val msg = e.message ?: "Command failed"
+                    MpdSession.error = msg
+                    Notices.show("MPD: " + msg)
                 }
             }
         }
@@ -844,8 +878,12 @@ private fun MpdTab() {
             withContext(Dispatchers.IO) {
                 try {
                     MpdSession.loadDir(path)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    MpdSession.error = e.message ?: "Failed to list"
+                    val msg = e.message ?: "Failed to list"
+                    MpdSession.error = msg
+                    Notices.show("MPD: " + msg)
                 }
             }
         }
@@ -956,6 +994,10 @@ private fun MpdTab() {
         return
     }
 
+    BackHandler(enabled = MpdSession.dir.isNotEmpty()) {
+        openDir(MpdSession.dir.substringBeforeLast('/', ""))
+    }
+
     LaunchedEffect(connected) {
         while (MpdSession.connected) {
             try {
@@ -964,6 +1006,7 @@ private fun MpdTab() {
                 throw e
             } catch (e: Exception) {
                 MpdSession.error = "Connection lost"
+                Notices.show("Connection lost")
                 MpdSession.disconnect()
             }
             delay(1000)

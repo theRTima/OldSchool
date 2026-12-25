@@ -257,22 +257,70 @@ def t_tracks():
 def t_settings():
     tap(desc="Settings")
     wait(text="Appearance")
-    n = scroll_until(text="Top bar")
-    assert n is not None, "Top bar section missing"
+    for section in ("Top bar", "Library", "Playback", "Audio", "Lock screen"):
+        n = scroll_until(text=section)
+        assert n is not None, section + " section missing"
+        if section == "Library":
+            for removed in ("Album view", "Sort tracks by"):
+                assert find(nodes(), text=removed) is None, removed + " should not be in settings"
+        if section == "Playback":
+            assert find(nodes(), text="Shuffle album") is None, "Shuffle album should not be in settings"
     for chip in ("Light", "Black", "Dark"):
         tap_scrolled(text=chip)
     for accent in ("Accent Blue", "Accent Green", "Accent Orange"):
         tap_scrolled(desc=accent)
-    for label in ("Shuffle album", "Volume buttons change track", "Keep audio output alive"):
+    for label in ("Volume buttons change track", "Keep audio output alive"):
         tap_scrolled(text=label)
         tap_scrolled(text=label)
     for chip in ("One", "Off", "All"):
         tap_scrolled(text=chip)
-    tap_scrolled(text="List")
-    tap_scrolled(text="Grid")
     tap_scrolled(text="Rescan library")
     wait(contains="tracks,")
     back()
+
+
+@step("top bar at the bottom")
+def t_topbar_bottom():
+    tap(desc="Settings")
+    wait(text="Appearance")
+    tap_scrolled(text="Bottom")
+    back()
+    bar = wait(desc="Albums")
+    mini = wait(text="tone", timeout=10) if find(nodes(), text="tone") else wait(desc="Play or pause")
+    assert bar["y1"] >= mini["y2"], "top bar is not below the mini player"
+    tap(desc="Settings")
+    wait(text="Appearance")
+    tap_scrolled(text="Top")
+    back()
+    bar = wait(desc="Albums")
+    assert bar["y1"] < 400, "top bar did not return to the top"
+
+
+@step("error popup")
+def t_error_popup():
+    for _ in range(4):
+        if find(nodes(), contains="Albums ("):
+            break
+        back()
+    tap(desc="Servers")
+    wait(text="Add music server", timeout=15)
+
+    def fill(label, value):
+        n = wait(text=label)
+        tap_node(n)
+        type_text(value)
+        sh("input keyevent 4")
+        time.sleep(0.5)
+
+    fill("Name", "Bad")
+    fill("Server URL", "http://127.0.0.1:9")
+    tap_scrolled(text="Test & save")
+    wait(contains="Can't reach the server", timeout=12)
+    for _ in range(4):
+        if find(nodes(), contains="Albums ("):
+            break
+        back()
+    wait(contains="Albums (")
 
 
 @step("playlist create and play")
@@ -431,8 +479,8 @@ def run():
     print("== setup")
     setup()
     for fn in (t_albums, t_open_album, t_play, t_transport, t_back_to_albums,
-               t_search, t_tracks, t_settings, t_playlist, t_formats, t_seek_background, t_kill,
-               t_rapid, t_monkey, t_restart):
+               t_search, t_tracks, t_settings, t_topbar_bottom, t_error_popup, t_playlist, t_formats,
+               t_seek_background, t_kill, t_rapid, t_monkey, t_restart):
         name = fn._step_name
         try:
             fn()

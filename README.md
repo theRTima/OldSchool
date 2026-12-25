@@ -9,7 +9,8 @@ the Android 2.3.6 phone lives on the `legacy_android` branch.
 
 - local library: Albums and Tracks tabs; albums as a grid or a list; album page with cover, artist,
   year and shuffle; track sorting (title, artist, album, length); search; queue; playlists; folder
-  picker and rescan. The top bar is a row of icons whose items and order are set in Settings.
+  picker and rescan. The top bar is a row of icons whose items, order and position (top or bottom)
+  are set in Settings.
 - servers: Subsonic (Navidrome, Gonic, Airsonic) and MPD control, LAN discovery, connection
   history, list/grid views, refresh, and a session that stays when you leave the tab. Remote
   tracks stream over HTTP and decode, seek and skip to the next like local ones.
@@ -24,13 +25,16 @@ the Android 2.3.6 phone lives on the `legacy_android` branch.
   remembered per device). While a DAC with volume control is the output it is the only gain
   stage: the phone stream is pinned to full volume, the volume keys move the DAC in 25 steps, and
   the DAC gets its old volume back on unplug.
-- covers for local albums, Subsonic albums and MPD folders; album page and now playing take the
-  cover colour (toggle in Settings).
+- covers for local albums, Subsonic albums and MPD folders; album page and now playing follow the
+  cover colour accurately, with a neutral scheme for black-and-white art (toggle in Settings).
 - widgets: 1x1 play/pause, 4x1 now playing, 4x2 player, 2x2 turntable with the cover as a record.
 - notification and lock screen: cover, "artist · source", controls, seek.
-- Settings: theme (Dark, Black, Light, six accents), top bar order (drag or arrows), library,
-  playback, lock screen. Volume buttons: hold to skip, double press with the screen off
-  (optional).
+- Settings: theme (Dark, Black, Light, six accents), cover colours, covers per row, top bar
+  position and order (drag or arrows), library folders and rescan, repeat, volume-button skip,
+  keep-alive, lock screen. Volume buttons: double press with the screen off skips a track and
+  keeps the volume (optional).
+- failures show a popup: unreachable servers, failed loads, downloads, MPD errors, unplayable
+  tracks.
 
 ## Efficiency
 
