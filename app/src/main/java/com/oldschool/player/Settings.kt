@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.oldschool.engine.BandType
+import com.oldschool.engine.DspSettings
+import com.oldschool.engine.EqBand
 
 object Settings {
     const val VIEW_LIST = 0
@@ -123,5 +126,61 @@ object Settings {
             .remove("session_path")
             .remove("session_pos")
             .apply()
+    }
+
+    val eqFreqs = doubleArrayOf(31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
+    const val EQ_Q = 1.41
+
+    val dspPresets: List<Pair<String, DoubleArray>> = listOf(
+        "Flat" to doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        "Bass" to doubleArrayOf(6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        "Vocal" to doubleArrayOf(0.0, 0.0, 0.0, 1.0, 3.0, 4.0, 3.0, 1.0, 0.0, 0.0),
+        "Rock" to doubleArrayOf(4.0, 3.0, 2.0, 0.0, -1.0, 0.0, 2.0, 3.0, 4.0, 4.0),
+        "Treble" to doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 4.0, 5.0, 6.0)
+    )
+
+    fun dspEnabled(c: Context) = prefs(c).getBoolean("dsp_enabled", false)
+    fun setDspEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean("dsp_enabled", on).apply()
+
+    fun dspPreamp(c: Context) = prefs(c).getFloat("dsp_preamp", 0f).toDouble()
+    fun setDspPreamp(c: Context, db: Double) = prefs(c).edit().putFloat("dsp_preamp", db.toFloat()).apply()
+
+    fun dspBalance(c: Context) = prefs(c).getFloat("dsp_balance", 0f).toDouble()
+    fun setDspBalance(c: Context, v: Double) = prefs(c).edit().putFloat("dsp_balance", v.toFloat()).apply()
+
+    fun dspMono(c: Context) = prefs(c).getBoolean("dsp_mono", false)
+    fun setDspMono(c: Context, on: Boolean) = prefs(c).edit().putBoolean("dsp_mono", on).apply()
+
+    fun dspGains(c: Context): DoubleArray {
+        val out = DoubleArray(eqFreqs.size)
+        val raw = prefs(c).getString("dsp_gains", null) ?: return out
+        try {
+            val a = org.json.JSONArray(raw)
+            for (i in out.indices) out[i] = a.optDouble(i, 0.0)
+        } catch (e: Exception) {
+        }
+        return out
+    }
+
+    fun setDspGains(c: Context, gains: DoubleArray) {
+        val a = org.json.JSONArray()
+        for (g in gains) a.put(g)
+        prefs(c).edit().putString("dsp_gains", a.toString()).apply()
+    }
+
+    fun dspSettings(c: Context): DspSettings {
+        val gains = dspGains(c)
+        val bands = ArrayList<EqBand>()
+        for (i in eqFreqs.indices) {
+            if (gains[i] == 0.0) continue
+            bands.add(EqBand(BandType.PEAKING, eqFreqs[i], gains[i], EQ_Q))
+        }
+        return DspSettings(
+            enabled = dspEnabled(c),
+            preampDb = dspPreamp(c),
+            bands = bands,
+            balance = dspBalance(c),
+            mono = dspMono(c)
+        )
     }
 }

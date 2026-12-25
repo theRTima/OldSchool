@@ -71,7 +71,9 @@ class Decoder(path: String) : Closeable {
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             val c = MediaCodec.createDecoderByType(mime)
             var configured = false
-            if (Build.VERSION.SDK_INT >= 28) {
+            val lossy = mime.startsWith("audio/mpeg") || mime == "audio/mp3" ||
+                mime.contains("aac") || mime.startsWith("audio/opus") || mime.startsWith("audio/vorbis")
+            if (Build.VERSION.SDK_INT >= 28 && !lossy) {
                 try {
                     val ask = MediaFormat(format)
                     ask.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)

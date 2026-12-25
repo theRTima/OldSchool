@@ -12,6 +12,7 @@ object PlayerState {
     var duration by mutableStateOf(0)
     var queueSize by mutableStateOf(0)
     var bitPerfect by mutableStateOf(false)
+    var dspActive by mutableStateOf(false)
     var rate by mutableStateOf(0)
     var outputType by mutableStateOf(-1)
     var outputName by mutableStateOf("")

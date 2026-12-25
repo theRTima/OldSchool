@@ -26,7 +26,7 @@ class Player {
     @Volatile
     private var bitPerfect = false
 
-    fun isBitPerfect(): Boolean = bitPerfect
+    fun isBitPerfect(): Boolean = bitPerfect && trackNative && !dspActiveFlag
 
     @Volatile
     var outputType: Int = -1
@@ -46,6 +46,24 @@ class Player {
             }
         }
     }
+
+    @Volatile
+    private var dspSettings = DspSettings()
+
+    @Volatile
+    private var dspActiveFlag = false
+
+    @Volatile
+    private var trackEncoding = AudioFormat.ENCODING_PCM_16BIT
+
+    @Volatile
+    private var trackNative = false
+
+    fun setDsp(s: DspSettings) {
+        dspSettings = s
+    }
+
+    fun isDspActive(): Boolean = dspActiveFlag
 
     @Volatile
     var visualizerEnabled = false
@@ -106,10 +124,13 @@ class Player {
     private var basePosMs = 0
 
     @Volatile
+    private var headBase = 0L
+
+    @Volatile
     private var seekRequest = -1
 
     @Volatile
-    private var stopRequested = false
+    private var generation = 0
 
     @Volatile
     private var playing = false
@@ -122,11 +143,20 @@ class Player {
 
     fun isPlaying(): Boolean = playing
 
+    private fun headPos(t: AudioTrack): Long {
+        return try {
+            t.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+        } catch (e: Exception) {
+            0L
+        }
+    }
+
     fun positionMs(): Int {
         val t = track ?: return basePosMs
         if (sampleRate <= 0) return basePosMs
         return try {
-            basePosMs + (t.playbackHeadPosition.toLong() * 1000L / sampleRate).toInt()
+            val delta = headPos(t) - headBase
+            basePosMs + (delta.coerceAtLeast(0L) * 1000L / sampleRate).toInt()
         } catch (e: Exception) {
             basePosMs
         }
@@ -135,19 +165,22 @@ class Player {
     fun play(file: AudioFile, startMs: Int = 0, paused: Boolean = false) {
         stop()
         synchronized(lock) {
-            stopRequested = false
             seekRequest = -1
             basePosMs = startMs
             this.startMs = startMs
             startPaused = paused
-            val t = Thread({ runTrack(file) }, "OldSchool-player")
+            val myId = ++generation
+            val t = Thread({ runTrack(file, myId) }, "OldSchool-player")
             worker = t
             t.start()
         }
     }
 
     fun pause() {
-        if (!playing) return
+        if (!playing) {
+            startPaused = true
+            return
+        }
         try {
             track?.pause()
         } catch (e: Exception) {
@@ -156,6 +189,7 @@ class Player {
     }
 
     fun resume() {
+        startPaused = false
         val t = track ?: return
         if (playing) return
         try {
@@ -170,7 +204,10 @@ class Player {
     }
 
     fun stop() {
-        stopRequested = true
+        generation++
+        bitPerfect = false
+        trackNative = false
+        dspActiveFlag = false
         cancelFades()
         val w: Thread?
         synchronized(lock) {
@@ -201,11 +238,28 @@ class Player {
         playing = false
     }
 
-    private fun runTrack(first: AudioFile) {
+    private fun runTrack(first: AudioFile, myId: Int) {
         var current = first
         var dec: Decoder? = null
         var out: AudioTrack? = null
         var errored = false
+        var resampler: Resampler? = null
+        var chain: Dsp? = null
+        val raw = ByteArray(CHUNK)
+        var floatIn = FloatArray(0)
+        var floatMapped = FloatArray(0)
+        var resBuf = FloatArray(0)
+        var byteOut = ByteArray(0)
+        var joinBuf = ByteArray(0)
+        var carry = ByteArray(0)
+        var carryLen = 0
+        val resCache = HashMap<Int, Resampler>()
+        var outChannels = 2
+        var outEncoding = AudioFormat.ENCODING_PCM_16BIT
+        var outFrameBytes = 4
+        var bytesQueued = 0L
+        var processedAny = false
+        fun cancelled(): Boolean = generation != myId
         try {
             val firstDecoder = try {
                 Decoder(current.path)
@@ -213,63 +267,189 @@ class Player {
                 null
             }
             if (firstDecoder == null) {
-                if (!stopRequested) {
+                if (!cancelled()) {
                     errored = true
                     listener?.onError(current, "Cannot open " + current.path)
                 }
                 return
             }
             dec = firstDecoder
-            sampleRate = firstDecoder.sampleRate
-            out = createTrack(firstDecoder.sampleRate, firstDecoder.channels, firstDecoder.encoding)
-            track = out
+            outChannels = if (firstDecoder.channels == 1) 1 else 2
             if (startMs > 0) firstDecoder.seekTo(startMs)
+            var primed = firstDecoder.read(raw)
+            while (primed == 0 && !cancelled()) primed = firstDecoder.read(raw)
+            if (cancelled()) return
+            if (primed < 0) {
+                errored = true
+                listener?.onError(current, "Empty track")
+                return
+            }
+            sampleRate = firstDecoder.sampleRate
+            outEncoding = firstDecoder.encoding
+            out = createTrack(firstDecoder.sampleRate, outChannels, AudioFormat.ENCODING_PCM_16BIT)
+            outEncoding = trackEncoding
+            outFrameBytes = maxOf(1, Pcm.bytesPerFrame(outEncoding, outChannels))
+            val sliceMax = maxOf(outFrameBytes, (WRITE_SLICE / outFrameBytes) * outFrameBytes)
+            track = out
+            chain = Dsp(firstDecoder.sampleRate, dspSettings)
             listener?.onTrackStarted(current, firstDecoder.sampleRate, firstDecoder.channels)
             try {
                 out.setVolume(if (startPaused) gain else 0f)
             } catch (e: Exception) {
             }
+            headBase = 0L
+            bytesQueued = 0L
             if (!startPaused) {
-                out.play()
                 playing = true
+                out.play()
                 fade(out, 0f, gain, FADE_IN_STEPS, FADE_IN_STEP_MS)
             }
             bindRouting(out)
-            val buf = ByteArray(CHUNK)
-            while (!stopRequested) {
+            fun writeSome(data: ByteArray, off: Int, size: Int): Int {
+                val o = out ?: return -1
+                val w = o.write(data, off, size, AudioTrack.WRITE_NON_BLOCKING)
+                if (w < 0) throw IllegalStateException("Audio write failed " + w)
+                if (w == 0) Thread.sleep(if (playing) 4L else 20L)
+                return w
+            }
+            fun emitFrames(data: FloatArray, frames: Int) {
+                val total = frames * outChannels
+                if (total <= 0) return
+                val ch = chain
+                if (ch != null) {
+                    ch.setSettings(dspSettings)
+                    val on = ch.isActive(outChannels)
+                    dspActiveFlag = on
+                    if (on) ch.process(data, frames, outChannels)
+                }
+                processedAny = true
+                trackNative = false
+                val bytes = total * Pcm.bytesPerSample(outEncoding)
+                if (byteOut.size < bytes) byteOut = ByteArray(bytes)
+                Pcm.fromFloat(data, 0, byteOut, 0, outEncoding, total)
+                var off = 0
+                while (off < bytes && !cancelled() && seekRequest < 0) {
+                    val slice = minOf(bytes - off, sliceMax)
+                    val w = writeSome(byteOut, off, slice)
+                    if (w <= 0) continue
+                    off += w
+                    bytesQueued += w
+                }
+            }
+            fun convertAndWrite(d: Decoder, srcBytes: ByteArray, srcOff: Int, srcLen: Int) {
+                val srcChannels = d.channels
+                if (srcChannels <= 0) return
+                val frameBytes = Pcm.bytesPerFrame(d.encoding, srcChannels)
+                if (frameBytes <= 0) return
+                val srcFrames = srcLen / frameBytes
+                if (srcFrames <= 0) return
+                val samples = srcFrames * srcChannels
+                if (floatIn.size < samples) floatIn = FloatArray(samples)
+                Pcm.toFloat(srcBytes, srcOff, d.encoding, floatIn, 0, samples)
+                var data = floatIn
+                var frames = srcFrames
+                if (srcChannels != outChannels) {
+                    val need = srcFrames * outChannels
+                    if (floatMapped.size < need) floatMapped = FloatArray(need)
+                    frames = Pcm.mapChannels(floatIn, srcFrames, srcChannels, floatMapped, outChannels)
+                    data = floatMapped
+                }
+                if (d.sampleRate != sampleRate) {
+                    var rs = resampler
+                    if (rs == null || rs.inRate != d.sampleRate || rs.outRate != sampleRate || rs.channels != outChannels) {
+                        var cached = resCache[d.sampleRate]
+                        if (cached == null) {
+                            cached = Resampler(d.sampleRate, sampleRate, outChannels)
+                            resCache[d.sampleRate] = cached
+                            if (resCache.size > 4) resCache.clear()
+                        } else {
+                            cached.reset()
+                        }
+                        resampler = cached
+                        rs = cached
+                    }
+                    val cap = rs.maxOutFrames(frames)
+                    val need = cap.toLong() * outChannels
+                    if (need > Int.MAX_VALUE) return
+                    if (resBuf.size < need.toInt()) resBuf = FloatArray(need.toInt())
+                    frames = rs.process(data, frames, resBuf)
+                    data = resBuf
+                }
+                emitFrames(data, frames)
+            }
+            fun drainResampler() {
+                val rs = resampler ?: return
+                val cap = rs.maxOutFrames(0)
+                val need = cap.toLong() * outChannels
+                if (need <= Int.MAX_VALUE) {
+                    if (resBuf.size < need.toInt()) resBuf = FloatArray(need.toInt())
+                    val fr = rs.flush(resBuf)
+                    if (fr > 0) emitFrames(resBuf, fr)
+                }
+                rs.reset()
+                resampler = null
+            }
+            var pending = primed
+            while (!cancelled()) {
                 val d = dec ?: break
                 val s = seekRequest
                 if (s >= 0) {
                     seekRequest = -1
                     basePosMs = s
+                    pending = CONSUMED
+                    carryLen = 0
                     d.seekTo(s)
+                    resampler?.reset()
+                    resampler = null
+                    processedAny = false
+                    trackNative = false
+                    dspActiveFlag = false
+                    chain?.reset()
                     out.pause()
                     out.flush()
-                    out.play()
+                    if (playing) out.play()
+                    headBase = headPos(out)
+                    bytesQueued = headBase * outFrameBytes
                 }
-                val n = d.read(buf)
+                val settings = dspSettings
+                chain?.setSettings(settings)
+                val active = chain?.isActive(outChannels) ?: false
+                dspActiveFlag = active
+                val n = if (pending != CONSUMED) {
+                    val v = pending
+                    pending = CONSUMED
+                    v
+                } else {
+                    d.read(raw)
+                }
                 if (n > 0 && visualizerEnabled) {
                     try {
-                        Spectrum.analyze(buf, n, d.encoding, d.channels, bands)
+                        Spectrum.analyze(raw, n, d.encoding, d.channels, bands)
                     } catch (e: Exception) {
                     }
                 }
                 if (n < 0) {
+                    while (!playing && !cancelled() && seekRequest < 0) Thread.sleep(20)
+                    if (cancelled()) break
                     val next = nextProvider?.invoke(current)
-                    if (next == null || stopRequested) {
-                        if (!stopRequested) fadeOutAndWait(out)
+                    if (next == null || cancelled()) {
+                        drainResampler()
+                        if (!cancelled()) fadeOutAndWait(out)
                         break
                     }
+                    drainResampler()
                     val nextDecoder = try {
                         Decoder(next.path)
                     } catch (e: Exception) {
                         null
                     }
-                    if (nextDecoder == null) break
-                    if (nextDecoder.sampleRate != d.sampleRate ||
-                        nextDecoder.channels != d.channels ||
-                        nextDecoder.encoding != d.encoding
-                    ) {
+                    if (nextDecoder == null) {
+                        errored = true
+                        listener?.onError(next, "Cannot open " + next.path)
+                        if (!cancelled()) fadeOutAndWait(out)
+                        break
+                    }
+                    if (cancelled()) {
                         nextDecoder.close()
                         break
                     }
@@ -277,26 +457,77 @@ class Player {
                     dec = nextDecoder
                     current = next
                     basePosMs = 0
+                    processedAny = false
+                    trackNative = false
+                    carryLen = 0
+                    chain?.reset()
+                    headBase = bytesQueued / outFrameBytes
                     listener?.onTrackStarted(current, nextDecoder.sampleRate, nextDecoder.channels)
                     continue
                 }
                 if (n == 0) continue
-                var off = 0
-                while (off < n && !stopRequested && seekRequest < 0) {
-                    val w = out.write(buf, off, n - off)
-                    if (w < 0) break
-                    off += w
+                val srcChannels = d.channels
+                if (srcChannels <= 0) continue
+                val frameBytes = Pcm.bytesPerFrame(d.encoding, srcChannels)
+                if (frameBytes <= 0) continue
+                var srcBuf = raw
+                var total = n
+                if (carryLen > 0) {
+                    val joined = carryLen + n
+                    if (joinBuf.size < joined) joinBuf = ByteArray(joined)
+                    System.arraycopy(carry, 0, joinBuf, 0, carryLen)
+                    System.arraycopy(raw, 0, joinBuf, carryLen, n)
+                    srcBuf = joinBuf
+                    total = joined
+                    carryLen = 0
                 }
+                val aligned = total - (total % frameBytes)
+                val rem = total - aligned
+                if (rem > 0) {
+                    if (carry.size < frameBytes) carry = ByteArray(frameBytes)
+                    System.arraycopy(srcBuf, aligned, carry, 0, rem)
+                    carryLen = rem
+                }
+                if (aligned <= 0) continue
+                val needRate = d.sampleRate != sampleRate
+                val needCh = srcChannels != outChannels
+                val needEnc = d.encoding != outEncoding
+                val rawOk = !active && !needRate && !needCh && !needEnc && !processedAny
+                trackNative = rawOk
+                if (rawOk) {
+                    var off = 0
+                    while (off < aligned && !cancelled() && seekRequest < 0) {
+                        if (dspSettings != settings) break
+                        val slice = minOf(aligned - off, sliceMax)
+                        val w = writeSome(srcBuf, off, slice)
+                        if (w <= 0) continue
+                        off += w
+                        bytesQueued += w
+                    }
+                    val left = aligned - off
+                    if (left > 0 && !cancelled() && seekRequest < 0) convertAndWrite(d, srcBuf, off, left)
+                    continue
+                }
+                convertAndWrite(d, srcBuf, 0, aligned)
             }
         } catch (e: Exception) {
-            if (!stopRequested) {
+            if (!cancelled()) {
                 errored = true
                 listener?.onError(current, e.message ?: e.toString())
             }
         } finally {
-            cancelFades()
+            val owner = track === out
+            if (owner) cancelFades()
             if (track === out) track = null
             if (out != null) {
+                try {
+                    out.pause()
+                } catch (e: Exception) {
+                }
+                try {
+                    out.flush()
+                } catch (e: Exception) {
+                }
                 try {
                     out.stop()
                 } catch (e: Exception) {
@@ -310,8 +541,13 @@ class Player {
                 dec?.close()
             } catch (e: Exception) {
             }
-            playing = false
-            if (!stopRequested && !errored) listener?.onTrackEnded(current)
+            if (owner) {
+                bitPerfect = false
+                trackNative = false
+                dspActiveFlag = false
+                playing = false
+                if (!cancelled() && !errored) listener?.onTrackEnded(current)
+            }
         }
     }
 
@@ -334,17 +570,36 @@ class Player {
                     }
                 }
             }
-            fades.add(r)
+            synchronized(fades) {
+                fades.add(r)
+            }
             handler.postDelayed(r, (i * stepMs).toLong())
         }
     }
 
     private fun cancelFades() {
-        for (r in fades) handler.removeCallbacks(r)
-        fades.clear()
+        synchronized(fades) {
+            for (r in fades) handler.removeCallbacks(r)
+            fades.clear()
+        }
     }
 
     private fun createTrack(rate: Int, channels: Int, encoding: Int): AudioTrack {
+        var t = buildTrack(rate, channels, encoding)
+        var enc = encoding
+        if (t.state != AudioTrack.STATE_INITIALIZED && encoding == AudioFormat.ENCODING_PCM_FLOAT) {
+            try {
+                t.release()
+            } catch (e: Exception) {
+            }
+            t = buildTrack(rate, channels, AudioFormat.ENCODING_PCM_16BIT)
+            enc = AudioFormat.ENCODING_PCM_16BIT
+        }
+        trackEncoding = enc
+        return t
+    }
+
+    private fun buildTrack(rate: Int, channels: Int, encoding: Int): AudioTrack {
         val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val format = AudioFormat.Builder()
             .setEncoding(encoding)
@@ -356,7 +611,7 @@ class Player {
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
         val min = AudioTrack.getMinBufferSize(rate, mask, encoding)
-        val size = maxOf(min * 4, 8192)
+        val size = maxOf(if (min > 0) min * 4 else 32768, 8192)
         val builder = AudioTrack.Builder()
             .setAudioAttributes(attrs)
             .setAudioFormat(format)
@@ -390,6 +645,8 @@ class Player {
 
     companion object {
         private const val CHUNK = 256 * 1024
+        private const val WRITE_SLICE = 32 * 1024
+        private const val CONSUMED = Int.MIN_VALUE
         private const val FADE_IN_STEPS = 6
         private const val FADE_IN_STEP_MS = 30
         private const val FADE_OUT_STEPS = 3

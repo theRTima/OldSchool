@@ -38,6 +38,12 @@ import kotlin.math.roundToInt
 class PlayerService : Service() {
 
     companion object {
+        fun updateDsp(ctx: android.content.Context) {
+            val svc = instance ?: return
+            svc.player.setDsp(Settings.dspSettings(ctx))
+            svc.publish()
+        }
+
         fun setVisualizer(on: Boolean) {
             instance?.player?.visualizerEnabled = on
         }
@@ -212,6 +218,7 @@ class PlayerService : Service() {
         registerUsbReceiver()
         Library.applyFolders(Settings.folders(this))
         player.audioManager = audioManager
+        player.setDsp(Settings.dspSettings(this))
         player.nextProvider = { file -> nextForOnMain(file) }
         player.listener = object : Player.Listener {
             override fun onTrackStarted(file: AudioFile, sampleRate: Int, channels: Int) {
@@ -745,6 +752,7 @@ class PlayerService : Service() {
         val playing = player.isPlaying()
         PlayerState.update(t, playing, player.positionMs(), t?.duration?.toInt() ?: 0, queue.size)
         PlayerState.bitPerfect = player.isBitPerfect()
+        PlayerState.dspActive = player.isDspActive()
         PlayerState.outputType = player.outputType
         PlayerState.outputName = player.outputName
         if (usbRouteActive() != usbGain) updateVolumeControl()

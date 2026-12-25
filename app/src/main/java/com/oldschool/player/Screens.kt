@@ -389,7 +389,6 @@ private fun searchServers(context: Context, query: String): List<RemoteGroup> {
                 out.add(RemoteGroup("subsonic", "Subsonic · " + srv.name.ifEmpty { srv.url }, files = files))
             }
         } catch (e: Exception) {
-            // Per-server failures only; the 15 s key interval keeps typing from spamming popups.
             Notices.show(
                 "Can't search " + srv.name.ifEmpty { srv.url } + ": " + (e.message ?: "failed"),
                 key = "search:" + srv.url,
@@ -773,7 +772,7 @@ fun PlaylistScreen(id: String) {
 }
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
     val context = LocalContext.current
     var cols by remember { mutableStateOf(Settings.gridCols(context)) }
     var lock by remember { mutableStateOf(Settings.lockScreen(context)) }
@@ -946,6 +945,9 @@ fun SettingsScreen() {
         }
 
         Section("Audio") {
+            ActionRow(R.drawable.ic_tune, "Equalizer & DSP", if (Settings.dspEnabled(context)) "On" else "Off") {
+                onOpenDsp()
+            }
             ToggleRow(R.drawable.ic_power, "Keep audio output alive", keepAlive) {
                 keepAlive = it
                 Settings.setKeepAlive(context, it)
@@ -1093,6 +1095,126 @@ private fun AccentRow() {
             }
         }
     }
+}
+
+@Composable
+fun DspScreen() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(Settings.dspEnabled(context)) }
+    var preamp by remember { mutableStateOf(Settings.dspPreamp(context).toFloat()) }
+    var balance by remember { mutableStateOf(Settings.dspBalance(context).toFloat()) }
+    var mono by remember { mutableStateOf(Settings.dspMono(context)) }
+    var gains by remember { mutableStateOf(Settings.dspGains(context)) }
+    fun apply() {
+        Settings.setDspEnabled(context, enabled)
+        Settings.setDspPreamp(context, preamp.toDouble())
+        Settings.setDspBalance(context, balance.toDouble())
+        Settings.setDspMono(context, mono)
+        Settings.setDspGains(context, gains)
+        PlayerService.updateDsp(context)
+    }
+    fun half(v: Float): Float = (v * 2f).roundToInt() / 2f
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(
+            Modifier.padding(start = 4.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Text("Equalizer & DSP", style = MaterialTheme.typography.titleLarge)
+        }
+        Section("DSP") {
+            ToggleRow(R.drawable.ic_tune, "Enable DSP", enabled) {
+                enabled = it
+                apply()
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Preamp", Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = preamp,
+                    onValueChange = { preamp = half(it) },
+                    onValueChangeFinished = { apply() },
+                    valueRange = -12f..12f,
+                    modifier = Modifier.weight(1f)
+                )
+                Text("%+.1f dB".format(preamp), Modifier.width(64.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Section("Presets") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for ((name, preset) in Settings.dspPresets) {
+                    Chip(name, gains.contentEquals(preset)) {
+                        gains = preset.copyOf()
+                        apply()
+                    }
+                }
+            }
+        }
+        Section("Equalizer") {
+            for (i in Settings.eqFreqs.indices) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(freqLabel(Settings.eqFreqs[i]), Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
+                    Slider(
+                        value = gains[i].toFloat(),
+                        onValueChange = {
+                            val copy = gains.copyOf()
+                            copy[i] = half(it).toDouble()
+                            gains = copy
+                        },
+                        onValueChangeFinished = { apply() },
+                        valueRange = -12f..12f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("%+.1f".format(gains[i]), Modifier.width(44.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Section("Output") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Balance", Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
+                Slider(
+                    value = balance,
+                    onValueChange = { balance = (it * 10f).roundToInt() / 10f },
+                    onValueChangeFinished = { apply() },
+                    valueRange = -1f..1f,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(balanceText(balance), Modifier.width(48.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+            }
+            ToggleRow(R.drawable.ic_volume, "Mono", mono) {
+                mono = it
+                apply()
+            }
+        }
+    }
+}
+
+private fun freqLabel(f: Double): String = when {
+    f >= 1000.0 -> (f / 1000.0).toInt().toString() + "k"
+    else -> f.toInt().toString()
+}
+
+private fun balanceText(b: Float): String = when {
+    b > 0f -> "L " + ((1f - b) * 100f).roundToInt() + "%"
+    b < 0f -> "R " + ((1f + b) * 100f).roundToInt() + "%"
+    else -> "C"
 }
 
 @Composable
