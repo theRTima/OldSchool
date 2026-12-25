@@ -126,11 +126,9 @@ class Player {
     @Volatile
     private var headBase = 0L
 
-    @Volatile
-    private var seekRequest = -1
+    private val seekRequest = java.util.concurrent.atomic.AtomicInteger(-1)
 
-    @Volatile
-    private var generation = 0
+    private val generation = java.util.concurrent.atomic.AtomicInteger(0)
 
     @Volatile
     private var playing = false
@@ -155,7 +153,8 @@ class Player {
         val t = track ?: return basePosMs
         if (sampleRate <= 0) return basePosMs
         return try {
-            val delta = headPos(t) - headBase
+            var delta = headPos(t) - headBase
+            if (delta < -0x80000000L) delta += 0x100000000L
             basePosMs + (delta.coerceAtLeast(0L) * 1000L / sampleRate).toInt()
         } catch (e: Exception) {
             basePosMs
@@ -165,11 +164,11 @@ class Player {
     fun play(file: AudioFile, startMs: Int = 0, paused: Boolean = false) {
         stop()
         synchronized(lock) {
-            seekRequest = -1
+            seekRequest.set(-1)
             basePosMs = startMs
             this.startMs = startMs
             startPaused = paused
-            val myId = ++generation
+            val myId = generation.incrementAndGet()
             val t = Thread({ runTrack(file, myId) }, "OldSchool-player")
             worker = t
             t.start()
@@ -200,21 +199,24 @@ class Player {
     }
 
     fun seekTo(ms: Int) {
-        if (ms >= 0) seekRequest = ms
+        if (ms >= 0) seekRequest.set(ms)
     }
 
     fun stop() {
-        generation++
+        val w: Thread?
+        val t: AudioTrack?
+        synchronized(lock) {
+            generation.incrementAndGet()
+            w = worker
+            worker = null
+            t = track
+            track = null
+        }
         bitPerfect = false
         trackNative = false
         dspActiveFlag = false
+        playing = false
         cancelFades()
-        val w: Thread?
-        synchronized(lock) {
-            w = worker
-            worker = null
-        }
-        val t = track
         if (t != null) {
             try {
                 t.pause()
@@ -231,11 +233,10 @@ class Player {
         }
         if (w != null && w !== Thread.currentThread()) {
             try {
-                w.join(1000)
+                w.join(40)
             } catch (e: InterruptedException) {
             }
         }
-        playing = false
     }
 
     private fun runTrack(first: AudioFile, myId: Int) {
@@ -259,7 +260,7 @@ class Player {
         var outFrameBytes = 4
         var bytesQueued = 0L
         var processedAny = false
-        fun cancelled(): Boolean = generation != myId
+        fun cancelled(): Boolean = generation.get() != myId
         try {
             val firstDecoder = try {
                 Decoder(current.path)
@@ -290,16 +291,23 @@ class Player {
             outEncoding = trackEncoding
             outFrameBytes = maxOf(1, Pcm.bytesPerFrame(outEncoding, outChannels))
             val sliceMax = maxOf(outFrameBytes, (WRITE_SLICE / outFrameBytes) * outFrameBytes)
-            track = out
+            val paused0 = startPaused
+            synchronized(lock) {
+                if (cancelled()) return
+                track = out
+                playing = false
+            }
             chain = Dsp(firstDecoder.sampleRate, dspSettings)
             listener?.onTrackStarted(current, firstDecoder.sampleRate, firstDecoder.channels)
+            if (cancelled()) return
             try {
-                out.setVolume(if (startPaused) gain else 0f)
+                out.setVolume(if (paused0) gain else 0f)
             } catch (e: Exception) {
             }
             headBase = 0L
             bytesQueued = 0L
-            if (!startPaused) {
+            if (!paused0) {
+                if (cancelled()) return
                 playing = true
                 out.play()
                 fade(out, 0f, gain, FADE_IN_STEPS, FADE_IN_STEP_MS)
@@ -328,7 +336,7 @@ class Player {
                 if (byteOut.size < bytes) byteOut = ByteArray(bytes)
                 Pcm.fromFloat(data, 0, byteOut, 0, outEncoding, total)
                 var off = 0
-                while (off < bytes && !cancelled() && seekRequest < 0) {
+                while (off < bytes && !cancelled() && seekRequest.get() < 0) {
                     val slice = minOf(bytes - off, sliceMax)
                     val w = writeSome(byteOut, off, slice)
                     if (w <= 0) continue
@@ -392,9 +400,9 @@ class Player {
             var pending = primed
             while (!cancelled()) {
                 val d = dec ?: break
-                val s = seekRequest
+                if (cancelled()) break
+                val s = seekRequest.getAndSet(-1)
                 if (s >= 0) {
-                    seekRequest = -1
                     basePosMs = s
                     pending = CONSUMED
                     carryLen = 0
@@ -405,11 +413,16 @@ class Player {
                     trackNative = false
                     dspActiveFlag = false
                     chain?.reset()
-                    out.pause()
-                    out.flush()
-                    if (playing) out.play()
-                    headBase = headPos(out)
-                    bytesQueued = headBase * outFrameBytes
+                    if (track === out) {
+                        try {
+                            out.pause()
+                            out.flush()
+                            if (playing) out.play()
+                            headBase = headPos(out)
+                            bytesQueued = headBase * outFrameBytes
+                        } catch (e: Exception) {
+                        }
+                    }
                 }
                 val settings = dspSettings
                 chain?.setSettings(settings)
@@ -429,8 +442,9 @@ class Player {
                     }
                 }
                 if (n < 0) {
-                    while (!playing && !cancelled() && seekRequest < 0) Thread.sleep(20)
+                    while (!playing && !cancelled() && seekRequest.get() < 0) Thread.sleep(20)
                     if (cancelled()) break
+                    if (seekRequest.get() >= 0) continue
                     val next = nextProvider?.invoke(current)
                     if (next == null || cancelled()) {
                         drainResampler()
@@ -496,7 +510,7 @@ class Player {
                 trackNative = rawOk
                 if (rawOk) {
                     var off = 0
-                    while (off < aligned && !cancelled() && seekRequest < 0) {
+                    while (off < aligned && !cancelled() && seekRequest.get() < 0) {
                         if (dspSettings != settings) break
                         val slice = minOf(aligned - off, sliceMax)
                         val w = writeSome(srcBuf, off, slice)
@@ -505,7 +519,7 @@ class Player {
                         bytesQueued += w
                     }
                     val left = aligned - off
-                    if (left > 0 && !cancelled() && seekRequest < 0) convertAndWrite(d, srcBuf, off, left)
+                    if (left > 0 && !cancelled() && seekRequest.get() < 0) convertAndWrite(d, srcBuf, off, left)
                     continue
                 }
                 convertAndWrite(d, srcBuf, 0, aligned)
@@ -516,9 +530,20 @@ class Player {
                 listener?.onError(current, e.message ?: e.toString())
             }
         } finally {
-            val owner = track === out
-            if (owner) cancelFades()
-            if (track === out) track = null
+            var owner = false
+            synchronized(lock) {
+                if (out != null && track === out) {
+                    track = null
+                    owner = true
+                }
+            }
+            if (owner) {
+                cancelFades()
+                bitPerfect = false
+                trackNative = false
+                dspActiveFlag = false
+                playing = false
+            }
             if (out != null) {
                 try {
                     out.pause()
@@ -541,13 +566,7 @@ class Player {
                 dec?.close()
             } catch (e: Exception) {
             }
-            if (owner) {
-                bitPerfect = false
-                trackNative = false
-                dspActiveFlag = false
-                playing = false
-                if (!cancelled() && !errored) listener?.onTrackEnded(current)
-            }
+            if (owner && !cancelled() && !errored) listener?.onTrackEnded(current)
         }
     }
 
