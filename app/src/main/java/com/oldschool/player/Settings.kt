@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.oldschool.engine.AutoEq
+import com.oldschool.engine.AutoEqProfile
 import com.oldschool.engine.BandType
 import com.oldschool.engine.DspSettings
 import com.oldschool.engine.EqBand
@@ -131,14 +133,6 @@ object Settings {
     val eqFreqs = doubleArrayOf(31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
     const val EQ_Q = 1.41
 
-    val dspPresets: List<Pair<String, DoubleArray>> = listOf(
-        "Flat" to doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-        "Bass" to doubleArrayOf(6.0, 5.0, 4.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-        "Vocal" to doubleArrayOf(0.0, 0.0, 0.0, 1.0, 3.0, 4.0, 3.0, 1.0, 0.0, 0.0),
-        "Rock" to doubleArrayOf(4.0, 3.0, 2.0, 0.0, -1.0, 0.0, 2.0, 3.0, 4.0, 4.0),
-        "Treble" to doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0, 4.0, 5.0, 6.0)
-    )
-
     fun dspEnabled(c: Context) = prefs(c).getBoolean("dsp_enabled", false)
     fun setDspEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean("dsp_enabled", on).apply()
 
@@ -168,16 +162,41 @@ object Settings {
         prefs(c).edit().putString("dsp_gains", a.toString()).apply()
     }
 
+    fun setDspAutoEq(c: Context, name: String, text: String) {
+        prefs(c).edit().putString("dsp_autoeq_name", name).putString("dsp_autoeq_text", text).apply()
+    }
+
+    fun clearDspAutoEq(c: Context) {
+        prefs(c).edit().remove("dsp_autoeq_name").remove("dsp_autoeq_text").apply()
+    }
+
+    fun dspAutoEqProfile(c: Context): AutoEqProfile? {
+        val text = prefs(c).getString("dsp_autoeq_text", "") ?: ""
+        if (text.isBlank()) return null
+        val name = prefs(c).getString("dsp_autoeq_name", "") ?: ""
+        return AutoEq.parseProfile(name, text)
+    }
+
     fun dspSettings(c: Context): DspSettings {
-        val gains = dspGains(c)
-        val bands = ArrayList<EqBand>()
-        for (i in eqFreqs.indices) {
-            if (gains[i] == 0.0) continue
-            bands.add(EqBand(BandType.PEAKING, eqFreqs[i], gains[i], EQ_Q))
+        val profile = dspAutoEqProfile(c)
+        val bands: List<EqBand>
+        val preampDb: Double
+        if (profile != null) {
+            bands = profile.bands
+            preampDb = profile.preampDb
+        } else {
+            val gains = dspGains(c)
+            val list = ArrayList<EqBand>()
+            for (i in eqFreqs.indices) {
+                if (gains[i] == 0.0) continue
+                list.add(EqBand(BandType.PEAKING, eqFreqs[i], gains[i], EQ_Q))
+            }
+            bands = list
+            preampDb = dspPreamp(c)
         }
         return DspSettings(
             enabled = dspEnabled(c),
-            preampDb = dspPreamp(c),
+            preampDb = preampDb,
             bands = bands,
             balance = dspBalance(c),
             mono = dspMono(c)

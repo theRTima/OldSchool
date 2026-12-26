@@ -81,7 +81,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.oldschool.engine.Album
 import com.oldschool.engine.AudioFile
+import com.oldschool.engine.AutoEq
+import com.oldschool.engine.AutoEqEntry
+import com.oldschool.engine.BandType
+import com.oldschool.engine.EqBand
 import com.oldschool.engine.Library
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -1100,11 +1107,18 @@ private fun AccentRow() {
 @Composable
 fun DspScreen() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(Settings.dspEnabled(context)) }
     var preamp by remember { mutableStateOf(Settings.dspPreamp(context).toFloat()) }
     var balance by remember { mutableStateOf(Settings.dspBalance(context).toFloat()) }
     var mono by remember { mutableStateOf(Settings.dspMono(context)) }
     var gains by remember { mutableStateOf(Settings.dspGains(context)) }
+    var profile by remember { mutableStateOf(Settings.dspAutoEqProfile(context)) }
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<AutoEqEntry>>(emptyList()) }
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
     fun apply() {
         Settings.setDspEnabled(context, enabled)
         Settings.setDspPreamp(context, preamp.toDouble())
@@ -1112,6 +1126,51 @@ fun DspScreen() {
         Settings.setDspMono(context, mono)
         Settings.setDspGains(context, gains)
         PlayerService.updateDsp(context)
+    }
+    fun search() {
+        if (busy || query.trim().length < 2) return
+        busy = true
+        status = "Loading AutoEQ index..."
+        results = emptyList()
+        searched = false
+        val q = query
+        scope.launch {
+            try {
+                val entries = withContext(Dispatchers.IO) { loadAutoEqIndex(context) }
+                results = AutoEq.search(entries, q)
+                searched = true
+                status = if (results.isEmpty()) "No matches" else results.size.toString() + " matches"
+            } catch (e: Exception) {
+                status = "Failed: " + (e.message ?: "network")
+            } finally {
+                busy = false
+            }
+        }
+    }
+    fun download(e: AutoEqEntry) {
+        if (busy) return
+        busy = true
+        status = "Downloading " + e.name + "..."
+        scope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { httpGetText(AutoEq.fileUrl(e), 20000) }
+                val p = AutoEq.parseProfile(e.name, text)
+                if (p == null) {
+                    status = "Could not parse preset"
+                } else {
+                    Settings.setDspAutoEq(context, e.name, text)
+                    profile = p
+                    results = emptyList()
+                    searched = false
+                    status = ""
+                    PlayerService.updateDsp(context)
+                }
+            } catch (ex: Exception) {
+                status = "Failed: " + (ex.message ?: "network")
+            } finally {
+                busy = false
+            }
+        }
     }
     fun half(v: Float): Float = (v * 2f).roundToInt() / 2f
     Column(
@@ -1133,53 +1192,122 @@ fun DspScreen() {
                 enabled = it
                 apply()
             }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Preamp", Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = preamp,
-                    onValueChange = { preamp = half(it) },
-                    onValueChangeFinished = { apply() },
-                    valueRange = -12f..12f,
-                    modifier = Modifier.weight(1f)
-                )
-                Text("%+.1f dB".format(preamp), Modifier.width(64.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        Section("Presets") {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for ((name, preset) in Settings.dspPresets) {
-                    Chip(name, gains.contentEquals(preset)) {
-                        gains = preset.copyOf()
-                        apply()
-                    }
-                }
-            }
-        }
-        Section("Equalizer") {
-            for (i in Settings.eqFreqs.indices) {
+            if (profile == null) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(freqLabel(Settings.eqFreqs[i]), Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
+                    Text("Preamp", Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
                     Slider(
-                        value = gains[i].toFloat(),
-                        onValueChange = {
-                            val copy = gains.copyOf()
-                            copy[i] = half(it).toDouble()
-                            gains = copy
-                        },
+                        value = preamp,
+                        onValueChange = { preamp = half(it) },
                         onValueChangeFinished = { apply() },
                         valueRange = -12f..12f,
                         modifier = Modifier.weight(1f)
                     )
-                    Text("%+.1f".format(gains[i]), Modifier.width(44.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                    Text("%+.1f dB".format(preamp), Modifier.width(64.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Section("AutoEQ") {
+            val p = profile
+            if (p != null) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Text(p.name, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Preamp " + "%+.1f dB".format(p.preampDb) + " · " + p.bands.size + " filters",
+                        Modifier.padding(top = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    for (b in p.bands) {
+                        Text(
+                            bandLabel(b),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = {
+                        Settings.clearDspAutoEq(context)
+                        profile = null
+                        results = emptyList()
+                        searched = false
+                        status = ""
+                        PlayerService.updateDsp(context)
+                    }) {
+                        Text("Remove profile")
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            placeholder = { Text("Headphone model") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(enabled = !busy && query.trim().length >= 2, onClick = { search() }) {
+                            Text("Search")
+                        }
+                    }
+                    if (status.isNotEmpty()) {
+                        Text(
+                            status,
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    for (e in results) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !busy) { download(e) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(e.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(e.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (searched && results.isNotEmpty()) {
+                        Text(
+                            "Tap a result to download and apply",
+                            Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        val p2 = profile
+        if (p2 == null) {
+            Section("Equalizer") {
+                for (i in Settings.eqFreqs.indices) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(freqLabel(Settings.eqFreqs[i]), Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = gains[i].toFloat(),
+                            onValueChange = {
+                                val copy = gains.copyOf()
+                                copy[i] = half(it).toDouble()
+                                gains = copy
+                            },
+                            onValueChangeFinished = { apply() },
+                            valueRange = -12f..12f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("%+.1f".format(gains[i]), Modifier.width(44.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
@@ -1204,6 +1332,43 @@ fun DspScreen() {
             }
         }
     }
+}
+
+private fun bandLabel(b: EqBand): String {
+    val type = when (b.type) {
+        BandType.PEAKING -> "PK"
+        BandType.LOW_SHELF -> "Low shelf"
+        BandType.HIGH_SHELF -> "High shelf"
+    }
+    val fc = if (b.freq >= 1000.0) "%.1f kHz".format(b.freq / 1000.0) else b.freq.roundToInt().toString() + " Hz"
+    return type + " " + fc + " " + "%+.1f dB".format(b.gainDb) + " Q %.2f".format(b.q)
+}
+
+private fun httpGetText(url: String, timeoutMs: Int): String {
+    val conn = URL(url).openConnection() as HttpURLConnection
+    try {
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        conn.setRequestProperty("User-Agent", "OldSchool")
+        val code = conn.responseCode
+        if (code != 200) throw IllegalStateException("HTTP " + code)
+        return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    } finally {
+        conn.disconnect()
+    }
+}
+
+private fun loadAutoEqIndex(context: Context): List<AutoEqEntry> {
+    val cache = File(context.filesDir, "autoeq_index.md")
+    var text: String? = if (cache.exists()) cache.readText() else null
+    if (text == null || text.length < 1000) {
+        text = httpGetText(AutoEq.INDEX_URL, 30000)
+        try {
+            cache.writeText(text)
+        } catch (e: Exception) {
+        }
+    }
+    return AutoEq.parseIndex(text)
 }
 
 private fun freqLabel(f: Double): String = when {
