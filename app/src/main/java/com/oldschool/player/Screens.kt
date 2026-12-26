@@ -83,6 +83,7 @@ import com.oldschool.engine.Album
 import com.oldschool.engine.AudioFile
 import com.oldschool.engine.AutoEq
 import com.oldschool.engine.AutoEqEntry
+import com.oldschool.engine.AutoEqProfile
 import com.oldschool.engine.BandType
 import com.oldschool.engine.EqBand
 import com.oldschool.engine.Library
@@ -90,6 +91,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
@@ -1136,13 +1138,20 @@ fun DspScreen() {
         val q = query
         scope.launch {
             try {
-                val entries = withContext(Dispatchers.IO) { loadAutoEqIndex(context) }
-                results = AutoEq.search(entries, q)
+                val found = withContext(Dispatchers.IO + NonCancellable) {
+                    val entries = loadAutoEqIndex(context)
+                    AutoEq.searchResult(entries, q)
+                }
+                results = found.items
                 searched = true
-                status = if (results.isEmpty()) "No matches" else results.size.toString() + " matches"
+                status = if (found.total == 0) "No matches"
+                else if (found.total <= found.items.size) found.total.toString() + " matches"
+                else "Showing " + found.items.size + " of " + found.total + " matches, refine the query"
+                busy = false
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 status = "Failed: " + (e.message ?: "network")
-            } finally {
                 busy = false
             }
         }
@@ -1152,24 +1161,38 @@ fun DspScreen() {
         busy = true
         status = "Downloading " + e.name + "..."
         scope.launch {
+            var applied: AutoEqProfile? = null
+            var err: String? = null
             try {
-                val text = withContext(Dispatchers.IO) { httpGetText(AutoEq.fileUrl(e), 20000) }
-                val p = AutoEq.parseProfile(e.name, text)
-                if (p == null) {
-                    status = "Could not parse preset"
-                } else {
-                    Settings.setDspAutoEq(context, e.name, text)
-                    profile = p
-                    results = emptyList()
-                    searched = false
-                    status = ""
-                    PlayerService.updateDsp(context)
+                applied = withContext(Dispatchers.IO + NonCancellable) {
+                    try {
+                        val text = httpGetText(AutoEq.fileUrl(e), 20000)
+                        val p = AutoEq.parseProfile(e.name, text)
+                        if (p == null) {
+                            err = "Could not parse preset"
+                            null
+                        } else {
+                            Settings.setDspAutoEq(context, e.name, text)
+                            PlayerService.updateDsp(context)
+                            p
+                        }
+                    } catch (ex: Exception) {
+                        err = ex.message ?: "network"
+                        null
+                    }
                 }
-            } catch (ex: Exception) {
-                status = "Failed: " + (ex.message ?: "network")
-            } finally {
-                busy = false
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
             }
+            if (applied != null) {
+                profile = applied
+                results = emptyList()
+                searched = false
+                status = ""
+            } else if (err != null) {
+                status = "Failed: " + err
+            }
+            busy = false
         }
     }
     fun half(v: Float): Float = (v * 2f).roundToInt() / 2f

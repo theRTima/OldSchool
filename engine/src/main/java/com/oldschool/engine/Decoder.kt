@@ -11,8 +11,14 @@ class Decoder(path: String) : Closeable {
     private var codec: MediaCodec? = null
     private val dsf: DsfDecoder?
     private val info = MediaCodec.BufferInfo()
-    val sampleRate: Int
-    val channels: Int
+
+    @Volatile
+    var sampleRate: Int = 0
+        private set
+
+    @Volatile
+    var channels: Int = 0
+        private set
 
     @Volatile
     var encoding: Int = AudioFormat.ENCODING_PCM_16BIT
@@ -101,6 +107,14 @@ class Decoder(path: String) : Closeable {
                     val outFormat = c.outputFormat
                     if (outFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                         encoding = outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                    }
+                    if (outFormat.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        val sr = outFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        if (sr > 0) sampleRate = sr
+                    }
+                    if (outFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        val ch = outFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        if (ch > 0) channels = ch
                     }
                 } catch (e: Exception) {
                 }

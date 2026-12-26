@@ -247,7 +247,6 @@ class Player {
                 return
             }
             dec = firstDecoder
-            val outChannels = if (firstDecoder.channels == 1) 1 else 2
             if (startMs > 0) firstDecoder.seekTo(startMs)
             var primed = firstDecoder.read(raw)
             while (primed == 0 && !cancelled()) primed = firstDecoder.read(raw)
@@ -257,6 +256,7 @@ class Player {
                 listener?.onError(current, "Empty track")
                 return
             }
+            val outChannels = if (firstDecoder.channels == 1) 1 else 2
             sampleRate = firstDecoder.sampleRate
             val outFormat = StreamFormat(firstDecoder.sampleRate, outChannels, AudioFormat.ENCODING_PCM_16BIT)
             val rend = Renderer(outFormat, dspSettings)

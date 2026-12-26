@@ -114,6 +114,36 @@ Filter 7: OFF PK Fc 200 Hz Gain 4.0 dB Q 1.00
     }
 
     @Test
+    fun searchResultReportsTotalBeyondLimit() {
+        val entries = AutoEq.parseIndex(indexSample)
+        val r = AutoEq.searchResult(entries, "hd 650", limit = 1)
+        assertEquals(1, r.items.size)
+        assertEquals(3, r.total)
+        val none = AutoEq.searchResult(entries, "zzz")
+        assertEquals(0, none.total)
+        assertTrue(none.items.isEmpty())
+    }
+
+    @Test
+    fun handlesCrlfAndDecimalFreq() {
+        val text = "Preamp: -4.0 dB\r\nFilter 1: ON PK Fc 1234.5 Hz Gain -2.5 dB Q 1.0\r\n"
+        val p = AutoEq.parseProfile("x", text)!!
+        assertEquals(-4.0, p.preampDb, 1e-9)
+        assertEquals(1, p.bands.size)
+        assertEquals(1234.5, p.bands[0].freq, 1e-9)
+        assertEquals(-2.5, p.bands[0].gainDb, 1e-9)
+    }
+
+    @Test
+    fun skipsFilterWithMalformedGainAndDefaultsQ() {
+        val text = "Filter 1: ON PK Fc 1000 Hz Gain nope dB Q 1.0\nFilter 2: ON PK Fc 1000 Hz Gain 1 dB\n"
+        val p = AutoEq.parseProfile("x", text)!!
+        assertEquals(1, p.bands.size)
+        assertEquals(1.0, p.bands[0].gainDb, 1e-9)
+        assertEquals(0.7071, p.bands[0].q, 1e-6)
+    }
+
+    @Test
     fun skipsDisabledAndUnknownFilters() {
         val text = "Preamp: -2 dB\nFilter 1: OFF PK Fc 100 Hz Gain 5 dB Q 1.0\nFilter 2: ON XYZ Fc 100 Hz Gain 5 dB Q 1.0\nFilter 3: ON HS Fc 8000 Hz Gain -2 dB Q 0.70\nFilter 4: ON PK Fc 0 Hz Gain 1 dB Q 1"
         val p = AutoEq.parseProfile("x", text)!!
