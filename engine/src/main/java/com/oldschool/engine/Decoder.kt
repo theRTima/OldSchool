@@ -4,7 +4,6 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import android.os.Build
 import java.io.Closeable
 
 class Decoder(path: String) : Closeable {
@@ -70,23 +69,7 @@ class Decoder(path: String) : Closeable {
             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             val c = MediaCodec.createDecoderByType(mime)
-            var configured = false
-            val lossless = mime == "audio/flac" || mime == "audio/x-flac" || mime == "audio/alac" ||
-                mime == "audio/raw" || mime == "audio/x-raw" || mime.startsWith("audio/pcm") || mime == "audio/ffmpeg"
-            if (Build.VERSION.SDK_INT >= 28 && lossless) {
-                try {
-                    val ask = MediaFormat(format)
-                    ask.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
-                    c.configure(ask, null, null, 0)
-                    configured = true
-                } catch (e: Exception) {
-                    try {
-                        c.reset()
-                    } catch (e2: Exception) {
-                    }
-                }
-            }
-            if (!configured) c.configure(format, null, null, 0)
+            c.configure(format, null, null, 0)
             c.start()
             codec = c
         }
