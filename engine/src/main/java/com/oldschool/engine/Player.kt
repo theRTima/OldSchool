@@ -153,7 +153,10 @@ class Player {
             this.startMs = startMs
             startPaused = paused
             val myId = generation.incrementAndGet()
-            val t = Thread({ runTrack(file, myId) }, "OldSchool-player")
+            val t = Thread({
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
+                runTrack(file, myId)
+            }, "OldSchool-player")
             worker = t
             t.start()
         }
@@ -287,7 +290,7 @@ class Player {
                     if (w > 0) {
                         bytesWritten += w
                     } else {
-                        Thread.sleep(if (playing) 4L else 20L)
+                        Thread.sleep(if (playing) 10L else 20L)
                     }
                 }
                 if (!cancelled() && seekRequest.get() < 0) {

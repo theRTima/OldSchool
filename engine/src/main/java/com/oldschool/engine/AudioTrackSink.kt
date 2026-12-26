@@ -57,13 +57,13 @@ class AudioTrackSink(
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build()
             val min = AudioTrack.getMinBufferSize(rate, mask, encoding)
-            val size = maxOf(if (min > 0) min * 4 else 32768, 8192)
+            val halfSecond = (rate / 2) * Pcm.bytesPerFrame(encoding, channels)
+            val size = maxOf(if (min > 0) min * 4 else 32768, halfSecond, 8192)
             val builder = AudioTrack.Builder()
                 .setAudioAttributes(attrs)
                 .setAudioFormat(af)
                 .setBufferSizeInBytes(size)
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             return AudioTrackSink(format, builder.build())
         }
     }
