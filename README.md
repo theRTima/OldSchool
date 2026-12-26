@@ -30,8 +30,8 @@ the Android 2.3.6 phone lives on the `legacy_android` branch.
 - widgets: 1x1 play/pause, 4x1 now playing, 4x2 player, 2x2 turntable with the cover as a record.
 - notification and lock screen: cover, "artist · source", controls, seek.
 - Settings: theme (Dark, Black, Light, six accents), cover colours, covers per row, top bar
-  position and order (drag or arrows), library folders and rescan, repeat, volume-button skip,
-  keep-alive, lock screen. Volume buttons: double press with the screen off skips a track and
+  position and order (drag or arrows), library folders and rescan, repeat, hold-volume-button track
+  skip, keep-alive, lock screen. Holding volume up/down with the screen off changes the track and
   keeps the volume (optional).
 - failures show a popup: unreachable servers, failed loads, downloads, MPD errors, unplayable
   tracks.
@@ -104,7 +104,7 @@ Pushing a `v*` tag creates a normal release with the same APK attached.
   - `PlayerState.kt` - playback state for the UI
   - `Settings.kt` - preferences and saved session
   - `Playlists.kt` - playlists stored as JSON in preferences
-  - `VolumeSkip.kt` - screen-off volume double press skip
+  - `VolumeSkip.kt` - screen-off volume hold skip
   - `Widgets.kt`, `WidgetProviders.kt` - home screen widgets
   - `OldSchoolApp.kt` - process start: attach cover caches
 

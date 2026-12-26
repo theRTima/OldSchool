@@ -208,7 +208,7 @@ class PlayerService : Service() {
         session.isActive = true
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(noisyReceiver, filter, Context.RECEIVER_EXPORTED)
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             registerReceiver(noisyReceiver, filter)
@@ -331,7 +331,7 @@ class PlayerService : Service() {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OldSchool:playback")
             wakeLock?.setReferenceCounted(false)
         }
-        wakeLock?.acquire(30 * 60 * 1000L)
+        wakeLock?.acquire()
     }
 
     private fun releaseWakeLock() {
@@ -386,7 +386,7 @@ class PlayerService : Service() {
         val found = playlist.indexOfFirst { it.path == file.path }
         if (found >= 0) index = found
         keepAliveIfNeeded()
-        acquireWakeLock()
+        if (player.isPlaying()) acquireWakeLock()
         updateSession(file)
         publish()
         saveSession()
@@ -444,6 +444,7 @@ class PlayerService : Service() {
         if (!requestFocus()) return
         player.resume()
         keepAliveIfNeeded()
+        acquireWakeLock()
         publish()
         handler.removeCallbacks(tick)
         handler.postDelayed(tick, TICK_MS)
@@ -736,7 +737,7 @@ class PlayerService : Service() {
         }
         usbReceiver = r
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(r, filter, Context.RECEIVER_EXPORTED)
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             registerReceiver(r, filter)

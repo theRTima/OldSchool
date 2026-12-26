@@ -3,7 +3,10 @@ package com.oldschool.player
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -65,20 +68,74 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private val holdHandler = Handler(Looper.getMainLooper())
+    private var holdKey = 0
+    private var holdAt = 0L
+    private var holdFired = false
+
+    private val holdRun = Runnable { fireHold(holdKey) }
+
     override fun onResume() {
         super.onResume()
         Dac.refresh(this)
     }
 
+    override fun onPause() {
+        super.onPause()
+        holdHandler.removeCallbacks(holdRun)
+        holdKey = 0
+        holdFired = false
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (Dac.present && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+        val volumeKey = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (volumeKey && Dac.present) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 PlayerService.adjustGain(if (code == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
             }
             return true
         }
+        if (volumeKey && Settings.volumeSkip(this) && PlayerState.playing) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (event.repeatCount == 0) {
+                        holdKey = code
+                        holdAt = event.eventTime
+                        holdFired = false
+                        holdHandler.removeCallbacks(holdRun)
+                        holdHandler.postDelayed(holdRun, HOLD_MS)
+                    } else if (!holdFired) {
+                        fireHold(code)
+                    }
+                    return true
+                }
+                KeyEvent.ACTION_UP -> {
+                    holdHandler.removeCallbacks(holdRun)
+                    val held = holdFired || (holdKey == code && event.eventTime - holdAt >= HOLD_MS)
+                    if (held) {
+                        if (!holdFired) fireHold(code)
+                    } else if (holdKey == code) {
+                        val dir = if (code == KeyEvent.KEYCODE_VOLUME_UP) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+                        getSystemService(AudioManager::class.java)?.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, AudioManager.FLAG_SHOW_UI)
+                    }
+                    holdKey = 0
+                    holdFired = false
+                    return true
+                }
+                KeyEvent.ACTION_MULTIPLE -> return true
+            }
+        }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun fireHold(code: Int) {
+        holdHandler.removeCallbacks(holdRun)
+        if (holdFired) return
+        val svc = PlayerService.instance ?: return
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return
+        holdFired = true
+        if (code == KeyEvent.KEYCODE_VOLUME_UP) svc.next() else svc.prev()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -101,6 +158,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        private const val HOLD_MS = 400L
     }
 }
 

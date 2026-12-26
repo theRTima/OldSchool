@@ -947,7 +947,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 repeat = i
                 Settings.setRepeat(context, i)
             }
-            ToggleRow(R.drawable.ic_volume, "Volume buttons change track", volSkip) {
+            ToggleRow(R.drawable.ic_volume, "Hold volume buttons to change track", volSkip) {
                 volSkip = it
                 Settings.setVolumeSkip(context, it)
             }
