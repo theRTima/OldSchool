@@ -22,15 +22,12 @@ class Player {
     var audioManager: AudioManager? = null
 
     @Volatile
-    private var bitPerfect = false
-
-    @Volatile
     private var trackNative = false
 
     @Volatile
     private var dspActiveFlag = false
 
-    fun isBitPerfect(): Boolean = bitPerfect && trackNative && !dspActiveFlag
+    fun isBitPerfect(): Boolean = trackNative && !dspActiveFlag
 
     fun isDspActive(): Boolean = dspActiveFlag
 
@@ -199,7 +196,6 @@ class Player {
             s = sink
             sink = null
         }
-        bitPerfect = false
         trackNative = false
         dspActiveFlag = false
         playing = false
@@ -261,14 +257,13 @@ class Player {
             val outFormat = StreamFormat(firstDecoder.sampleRate, outChannels, AudioFormat.ENCODING_PCM_16BIT)
             val rend = Renderer(outFormat, dspSettings)
             val sliceMax = maxOf(rend.frameBytes, (WRITE_SLICE / rend.frameBytes) * rend.frameBytes)
-            val created = AudioTrackSink.create(outFormat.sampleRate, outFormat.channels, outFormat.encoding, audioManager)
+            val created = AudioTrackSink.create(outFormat.sampleRate, outFormat.channels, outFormat.encoding)
             s = created
             val paused0 = startPaused
             synchronized(lock) {
                 if (cancelled()) return
                 sink = created
                 playing = false
-                bitPerfect = created.bitPerfectPreferred
             }
             if (!cancelled()) listener?.onTrackStarted(current, firstDecoder.sampleRate, firstDecoder.channels)
             if (cancelled()) return
@@ -416,7 +411,6 @@ class Player {
             }
             if (owner) {
                 cancelFades()
-                bitPerfect = false
                 trackNative = false
                 dspActiveFlag = false
                 playing = false

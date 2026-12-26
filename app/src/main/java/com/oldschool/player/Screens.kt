@@ -962,7 +962,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 Settings.setKeepAlive(context, it)
             }
             Text(
-                "Bit-perfect mode turns on by itself on Android 14+ when the output device accepts the track's exact format (sample rate, channels, encoding).",
+                "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, with no EQ or resampling. Enabling DSP, software volume changes or rate conversion turn it off.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1276,6 +1276,14 @@ fun DspScreen() {
                             Text("Search")
                         }
                     }
+                    if (query.isNotEmpty() && query.trim().length < 2) {
+                        Text(
+                            "Type at least 2 characters",
+                            Modifier.padding(top = 6.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (status.isNotEmpty()) {
                         Text(
                             status,
@@ -1294,7 +1302,13 @@ fun DspScreen() {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(e.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(e.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    if (e.rig.isEmpty()) e.source else e.source + " · " + e.rig,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -1364,7 +1378,8 @@ private fun bandLabel(b: EqBand): String {
         BandType.HIGH_SHELF -> "High shelf"
     }
     val fc = if (b.freq >= 1000.0) "%.1f kHz".format(b.freq / 1000.0) else b.freq.roundToInt().toString() + " Hz"
-    return type + " " + fc + " " + "%+.1f dB".format(b.gainDb) + " Q %.2f".format(b.q)
+    val q = if (b.type == BandType.PEAKING) " Q %.2f".format(b.q) else ""
+    return type + " " + fc + " " + "%+.1f dB".format(b.gainDb) + q
 }
 
 private fun httpGetText(url: String, timeoutMs: Int): String {
@@ -1375,23 +1390,50 @@ private fun httpGetText(url: String, timeoutMs: Int): String {
         conn.setRequestProperty("User-Agent", "OldSchool")
         val code = conn.responseCode
         if (code != 200) throw IllegalStateException("HTTP " + code)
-        return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val reader = conn.inputStream.bufferedReader(Charsets.UTF_8)
+        try {
+            val sb = StringBuilder()
+            val buf = CharArray(8192)
+            while (true) {
+                val r = reader.read(buf)
+                if (r < 0) break
+                sb.append(buf, 0, r)
+                if (sb.length > 4_000_000) throw IllegalStateException("Response too large")
+            }
+            return sb.toString()
+        } finally {
+            reader.close()
+        }
     } finally {
         conn.disconnect()
     }
 }
 
+private const val AUTO_EQ_INDEX_MAX_AGE_MS = 14L * 24L * 60L * 60L * 1000L
+
 private fun loadAutoEqIndex(context: Context): List<AutoEqEntry> {
     val cache = File(context.filesDir, "autoeq_index.md")
-    var text: String? = if (cache.exists()) cache.readText() else null
-    if (text == null || text.length < 1000) {
-        text = httpGetText(AutoEq.INDEX_URL, 30000)
-        try {
-            cache.writeText(text)
-        } catch (e: Exception) {
+    val fresh = cache.exists() && System.currentTimeMillis() - cache.lastModified() < AUTO_EQ_INDEX_MAX_AGE_MS
+    if (fresh) {
+        val cached = runCatching { cache.readText() }.getOrNull()
+        if (cached != null) {
+            val items = AutoEq.parseIndex(cached)
+            if (items.isNotEmpty()) return items
         }
     }
-    return AutoEq.parseIndex(text)
+    val text = httpGetText(AutoEq.INDEX_URL, 30000)
+    val items = AutoEq.parseIndex(text)
+    if (items.isEmpty()) throw IllegalStateException("Invalid AutoEQ index")
+    try {
+        val tmp = File(context.filesDir, "autoeq_index.tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(cache)) {
+            cache.writeText(text)
+            tmp.delete()
+        }
+    } catch (e: Exception) {
+    }
+    return items
 }
 
 private fun freqLabel(f: Double): String = when {

@@ -1,6 +1,6 @@
 package com.oldschool.engine
 
-data class AutoEqEntry(val name: String, val path: String, val source: String)
+data class AutoEqEntry(val name: String, val path: String, val source: String, val rig: String = "")
 
 data class AutoEqProfile(val name: String, val preampDb: Double, val bands: List<EqBand>)
 
@@ -23,8 +23,19 @@ object AutoEq {
             if (target.endsWith(")")) target = target.substring(0, target.length - 1)
             val path = target.removePrefix("./")
             if (path.isEmpty() || !path.contains('/')) continue
-            val source = if (byIdx > 0) line.substring(byIdx + 4).substringBefore(" on ").trim() else ""
-            out.add(AutoEqEntry(name, path, source))
+            var source = ""
+            var rig = ""
+            if (byIdx > 0) {
+                val tail = line.substring(byIdx + 4).trim()
+                val onIdx = tail.indexOf(" on ")
+                if (onIdx >= 0) {
+                    source = tail.substring(0, onIdx).trim()
+                    rig = tail.substring(onIdx + 4).trim()
+                } else {
+                    source = tail
+                }
+            }
+            out.add(AutoEqEntry(name, path, source, rig))
         }
         return out
     }
@@ -39,7 +50,7 @@ object AutoEq {
         val scored = ArrayList<Pair<Int, AutoEqEntry>>()
         for (e in entries) {
             val name = e.name.lowercase()
-            val hay = name + " " + e.source.lowercase()
+            val hay = name + " " + e.source.lowercase() + " " + e.rig.lowercase()
             var ok = true
             var score = 0
             for (t in tokens) {
@@ -67,17 +78,14 @@ object AutoEq {
 
     fun parseProfile(name: String, text: String): AutoEqProfile? {
         var preamp = 0.0
-        var found = false
         val bands = ArrayList<EqBand>()
-        for (raw in text.lineSequence()) {
+        for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             val line = raw.trim()
             if (line.isEmpty()) continue
             if (line.startsWith("Preamp:")) {
                 val v = line.removePrefix("Preamp:").trim().removeSuffix("dB").trim().toDoubleOrNull()
-                if (v != null && v.isFinite()) {
-                    preamp = v
-                    found = true
-                }
+                if (v == null || !v.isFinite()) return null
+                preamp = v
                 continue
             }
             if (!line.startsWith("Filter")) continue
@@ -109,9 +117,8 @@ object AutoEq {
                 if (qv != null && qv.isFinite() && qv > 0.0) q = qv
             }
             bands.add(EqBand(type, fc, gain, q))
-            found = true
         }
-        if (!found) return null
+        if (bands.isEmpty()) return null
         return AutoEqProfile(name, preamp, bands)
     }
 }

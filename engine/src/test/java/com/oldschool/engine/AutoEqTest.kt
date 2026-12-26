@@ -41,8 +41,32 @@ Filter 7: OFF PK Fc 200 Hz Gain 4.0 dB Q 1.00
         assertEquals("crinacle", entries[1].source)
         assertEquals("HypetheSonics", entries[2].source)
         assertEquals("HD 650 (ANC Off)", entries[2].name)
+        assertEquals("GRAS RA0045", entries[2].rig)
+        assertEquals("crinacle", entries[1].source)
+        assertEquals("GRAS 43AG-7", entries[1].rig)
+        assertEquals("", entries[0].rig)
         assertEquals("Audeze LCD-2", entries[3].name)
         assertEquals("crinacle", entries[3].source)
+    }
+
+    @Test
+    fun parsesEntryWithoutSource() {
+        val e = AutoEq.parseIndex("- [No Source](./Store/over-ear/No%20Source)").single()
+        assertEquals("No Source", e.name)
+        assertEquals("Store/over-ear/No%20Source", e.path)
+        assertEquals("", e.source)
+        assertEquals("", e.rig)
+    }
+
+    @Test
+    fun buildsUrlsForSpecialNames() {
+        val e = AutoEqEntry("Astell & Kern Rosie", "crinacle/in-ear/Astell%20&%20Kern%20Rosie", "crinacle", "")
+        assertEquals(
+            "https://raw.githubusercontent.com/jaakkopasanen/AutoEq/master/results/crinacle/in-ear/Astell%20&%20Kern%20Rosie/Astell%20&%20Kern%20Rosie%20ParametricEQ.txt",
+            AutoEq.fileUrl(e)
+        )
+        val p = AutoEqEntry("AAW 4+2 (bass filter)", "crinacle/711%20in-ear/AAW%204+2%20(bass%20filter)", "crinacle", "")
+        assertTrue(AutoEq.fileUrl(p).endsWith("/AAW%204+2%20(bass%20filter)/AAW%204+2%20(bass%20filter)%20ParametricEQ.txt"))
     }
 
     @Test
@@ -107,10 +131,9 @@ Filter 7: OFF PK Fc 200 Hz Gain 4.0 dB Q 1.00
         assertNull(AutoEq.parseProfile("x", ""))
         assertNull(AutoEq.parseProfile("x", "hello world\nnothing here"))
         assertNull(AutoEq.parseProfile("x", "Filter 1: ON PK Fc abc Hz Gain 1 dB Q 1"))
-        val preampOnly = AutoEq.parseProfile("x", "Preamp: -3.0 dB")
-        assertNotNull(preampOnly)
-        assertEquals(-3.0, preampOnly!!.preampDb, 1e-9)
-        assertTrue(preampOnly.bands.isEmpty())
+        assertNull(AutoEq.parseProfile("x", "Preamp: -3.0 dB"))
+        assertNull(AutoEq.parseProfile("x", "Preamp: bad dB\nFilter 1: ON PK Fc 1000 Hz Gain 2 dB Q 1.0"))
+        assertNotNull(AutoEq.parseProfile("x", "\uFEFFPreamp: -2.0 dB\nFilter 1: ON PK Fc 500 Hz Gain 1 dB Q 1.0"))
     }
 
     @Test

@@ -27,6 +27,7 @@ class Decoder(path: String) : Closeable {
     private var inputDone = false
     private var outputDone = false
     private var closed = false
+    private var floatChecked = false
 
     init {
         val http = path.startsWith("http://") || path.startsWith("https://")
@@ -128,10 +129,39 @@ class Decoder(path: String) : Closeable {
                 if (n > 0) buf.get(out, 0, n)
                 c.releaseOutputBuffer(outIndex, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
-                if (n > 0) return n
+                if (n > 0) {
+                    if (encoding == AudioFormat.ENCODING_PCM_FLOAT && !floatChecked) {
+                        val look = floatLook(out, n)
+                        if (look == 0) {
+                            encoding = AudioFormat.ENCODING_PCM_16BIT
+                            floatChecked = true
+                        } else if (look == 1) {
+                            floatChecked = true
+                        }
+                    }
+                    return n
+                }
             }
         }
         return -1
+    }
+
+    private fun floatLook(buf: ByteArray, n: Int): Int {
+        var nonzero = false
+        var i = 0
+        val limit = minOf(n, 8192) and -4
+        while (i < limit) {
+            val bits = (buf[i].toInt() and 0xFF) or ((buf[i + 1].toInt() and 0xFF) shl 8) or
+                ((buf[i + 2].toInt() and 0xFF) shl 16) or (buf[i + 3].toInt() shl 24)
+            if (bits != 0) {
+                nonzero = true
+                val f = java.lang.Float.intBitsToFloat(bits)
+                if (f.isNaN() || f.isInfinite() || f > 4f || f < -4f) return 0
+            }
+            i += 4
+        }
+        if (!nonzero) return -1
+        return 1
     }
 
     fun seekTo(ms: Int) {
