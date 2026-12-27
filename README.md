@@ -25,9 +25,11 @@ There are two branches:
 
 - Local library: albums as a grid or a list, covers, sorting by title, artist, album or length,
   search, queue, playlists, folder picker and rescan.
-- Servers: Subsonic (Navidrome, Gonic, Airsonic) and MPD. Servers are found on the local network,
-  connection history is kept, albums open as a list or a grid; remote tracks stream, seek and
-  change tracks like local ones, and a track or a whole album can be downloaded to the phone.
+- Servers: Subsonic (Navidrome, Gonic, Airsonic) and MPD. Servers are discovered on the local
+  network, connection history is kept, albums open as a list or grid; remote tracks stream, seek
+  and switch like local ones, and a track or a whole album can be downloaded to the phone.
+  Streaming and download quality are set in Settings: Native (original file), Mid (MP3 192 kbps)
+  or Fastest (MP3 96 kbps); streaming quality applies to the next remote track.
 - Search runs over the local library, every saved Subsonic server and the connected MPD; result
   groups fold away.
 - Gapless playback: an album plays through without gaps, even when its tracks have different
@@ -113,7 +115,8 @@ phones. It is plain Java with no Gradle or AndroidX, and the APK is about 100 KB
 - Gapless: the same output stream stays open across tracks; when the sample rate changes, a
   cached resampler bridges it.
 - Remote tracks are read with HTTP range requests in 256 KB blocks, so seeking works without
-  downloading the file; format=raw keeps the original quality.
+  downloading the file; Native playback keeps the original file (`format=raw`), Mid and Fastest
+  ask the server for MP3 at 192 and 96 kbps.
 - DSF files decode in fixed point with a four-stage CIC filter, 16x decimation to 176.4 kHz and
   prefetched blocks.
 - Caches: local library and Subsonic lists in memory and on disk, MPD folder listings in memory;
