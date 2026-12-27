@@ -16,6 +16,11 @@
   TCT/Alcatel MTC 960; APK около 100 КБ.
   [README в ветке legacy_android](https://github.com/theRTima/OldSchool/blob/legacy_android/README.ru.md)
 
+## Скачать
+
+- Современное приложение (Android 8.0 и новее): [OldSchool-debug.apk](https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk)
+- Приложение для старого телефона (Android 2.3.6): [OldSchool.apk](https://github.com/theRTima/OldSchool/releases/download/legacy-latest/OldSchool.apk)
+
 ## Музыка
 
 - Локальная библиотека: альбомы сеткой или списком, обложки, сортировка по названию, исполнителю,
@@ -136,9 +141,9 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 GitHub Actions (`.github/workflows/android.yml`) собирает debug APK и запускает юнит-тесты на
 каждый push в `main` и на pull request; APK прикладывается к запуску как артефакт
-`OldSchool-debug` и к скользящему предрелизу с тегом `latest`:
-
-- последний APK: https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk
+`OldSchool-debug` и к скользящему предрелизу `latest` (ссылка на современное приложение выше,
+в разделе «Скачать»). В ветке `legacy_android` свой workflow, который публикует релиз
+`legacy-latest`.
 
 Push тега `v*` создаёт обычный релиз с тем же APK.
 

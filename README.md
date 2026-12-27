@@ -16,6 +16,11 @@ There are two branches:
   TCT/Alcatel MTC 960; APK about 100 KB.
   [README on legacy_android](https://github.com/theRTima/OldSchool/blob/legacy_android/README.md)
 
+## Download
+
+- Modern app (Android 8.0 and newer): [OldSchool-debug.apk](https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk)
+- Legacy app (Android 2.3.6): [OldSchool.apk](https://github.com/theRTima/OldSchool/releases/download/legacy-latest/OldSchool.apk)
+
 ## Music
 
 - Local library: albums as a grid or a list, covers, sorting by title, artist, album or length,
@@ -131,9 +136,8 @@ folder.
 
 GitHub Actions (`.github/workflows/android.yml`) builds the debug APK and runs the unit tests on
 every push to `main` and on pull requests; the APK is attached to the run as the `OldSchool-debug`
-artifact and to a rolling pre-release tagged `latest`:
-
-- latest APK: https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk
+artifact and to the rolling `latest` pre-release (the modern download above). The `legacy_android`
+branch has its own workflow that publishes the `legacy-latest` release.
 
 Pushing a `v*` tag creates a normal release with the same APK attached.
 
