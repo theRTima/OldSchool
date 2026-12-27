@@ -142,6 +142,15 @@ def type_text(s):
     time.sleep(1.2)
 
 
+def mini_player_y(ns):
+    best = None
+    for n in ns:
+        if n["y1"] > 1800 and n["text"]:
+            if best is None or n["y1"] > best["y1"]:
+                best = n
+    return (best["y1"] + best["y2"]) // 2 if best else None
+
+
 def fatals():
     out = adb("logcat", "-d")
     lines = out.splitlines()
@@ -364,10 +373,15 @@ def t_formats():
         back()
     tap(text=ALBUM, timeout=40)
     row = wait(text="tone96")
+    mini_y = mini_player_y(nodes())
     tap_node(row)
-    time.sleep(2)
-    tones = sorted([n for n in nodes() if n["text"] == "tone96"], key=lambda n: -n["y1"])
-    tap_node(tones[0])
+    time.sleep(1.0)
+    if mini_y is not None:
+        sh(f"input tap 600 {mini_y}")
+    else:
+        time.sleep(1)
+        tones = sorted([n for n in nodes() if n["text"] == "tone96"], key=lambda n: -n["y1"])
+        tap_node(tones[0])
     wait(contains="96 kHz")
     wait(contains="24 bit")
     wait(contains="FLAC")
@@ -380,10 +394,15 @@ def t_formats():
         back()
     tap(text="wav48", timeout=40)
     row = wait(text="tone48")
+    mini_y = mini_player_y(nodes())
     tap_node(row)
-    time.sleep(2)
-    tones = sorted([n for n in nodes() if n["text"] == "tone48"], key=lambda n: -n["y1"])
-    tap_node(tones[0])
+    time.sleep(1.0)
+    if mini_y is not None:
+        sh(f"input tap 600 {mini_y}")
+    else:
+        time.sleep(1)
+        tones = sorted([n for n in nodes() if n["text"] == "tone48"], key=lambda n: -n["y1"])
+        tap_node(tones[0])
     wait(contains="48 kHz")
     wait(contains="16 bit")
     wait(contains="WAV")
