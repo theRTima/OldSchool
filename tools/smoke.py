@@ -115,7 +115,7 @@ def scroll_until(text=None, desc=None, contains=None, swipes=6):
             n = find(nodes(), text=text, desc=desc, contains=contains)
             if n:
                 return n
-            sh(f"input swipe 540 {direction[0]} 540 {direction[1]} 250")
+            sh(f"input swipe 220 {direction[0]} 220 {direction[1]} 250")
             time.sleep(1.0)
     raise AssertionError(f"not found while scrolling: text={text} desc={desc} contains={contains}")
 
