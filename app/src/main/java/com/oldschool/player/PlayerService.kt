@@ -117,7 +117,7 @@ class PlayerService : Service() {
 
         private const val CHANNEL_ID = "playback"
         private const val NOTIF_ID = 1
-        private const val TICK_MS = 500L
+        private const val TICK_MS = 1000L
 
         @Volatile
         var instance: PlayerService? = null
