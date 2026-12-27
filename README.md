@@ -34,10 +34,11 @@ through Android's `MediaPlayer`, so it only handles the formats Android 2.3 know
   test the connection and save it. Tap a server to browse albums and covers, then play or queue
   its tracks like local ones. "Download album" (MENU in a remote album) and "Download track"
   (long-press a track) save files to `/sdcard/Music/OldSchool/<artist> - <album>/`, skip files
-  already there and add them to the local library. MP3, OGG, AAC, M4A and WAV play as they are;
-  FLAC and other formats are converted by the server to MP3 (up to 192 kbps), so a FLAC library
-  plays and downloads as MP3. Use a plain `http://` address on your network: Android 2.3 has no
-  TLS 1.2.
+  already there and add them to the local library. Settings → Server streaming and Downloads
+  choose the quality: Native (original file, highest quality), Mid (MP3 192 kbps, default) or
+  Fastest (MP3 96 kbps). Android 2.3 cannot decode FLAC or Opus itself, so Native FLAC/Opus
+  won't play on the phone, while Mid and Fastest play; Native downloads keep the original
+  extension. Use a plain `http://` address on your network: Android 2.3 has no TLS 1.2.
 - queue: long-press a track for "Play next" or "Add to queue"; queued tracks play before the rest
   of the album or list; MENU, then Clear queue empties it
 - resume: the last track and its position are saved; opening the app again restores them paused
@@ -46,7 +47,7 @@ through Android's `MediaPlayer`, so it only handles the formats Android 2.3 know
 - now playing screen: album art, title and artist, seek bar, prev/play/next
 - lock screen: the now playing screen opens over the keyguard with cover and controls
   when the screen wakes while a track is loaded; a notification with art and buttons while playing
-- settings: album view, covers per row, lock screen player on/off, shuffle album, repeat off/all/one, volume buttons track skip, keep audio output alive, rescan library
+- settings: album view, covers per row, lock screen player on/off, shuffle album, repeat off/all/one, volume buttons track skip, keep audio output alive, server streaming quality, download quality, rescan library
 - volume buttons: tap for a volume step, hold VOLUME_UP for the next track, hold VOLUME_DOWN for the previous one
 - headset button: play/pause; playback pauses when the headphones are unplugged
 - home screen widgets: 1x1 play/pause button, 4x1 now playing bar with prev/play/next, and a 4x2 player with cover, progress bar and controls
@@ -60,8 +61,9 @@ Tested on the TCT/Alcatel MTC 960 (Android 2.3.6, single-core ARMv6, 240x320, 20
 - the app used about 7 MB of memory; cover cache is limited to 3 MB
 - the APK is about 100 KB
 - streaming from Navidrome on a PC over local Wi-Fi worked on the phone, including a FLAC-only
-  library. The other server features (adding a server, covers, search, queue, downloads and
-  removal) were tested against a mock Subsonic server on an emulator.
+  library with the default Mid quality. The other server features (adding a server, covers,
+  search, queue, downloads and removal) were tested against a mock Subsonic server on an
+  emulator.
 
 ## Playback and battery
 
