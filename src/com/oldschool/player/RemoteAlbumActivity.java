@@ -104,7 +104,7 @@ public class RemoteAlbumActivity extends PlayerActivity {
         final Track t = info != null ? adapter.getTrack(info.position) : null;
         if (t == null) return true;
         if (id == CTX_DOWNLOAD) {
-            if (Downloads.isDownloaded(album, t)) {
+            if (Downloads.isDownloaded(this, album, t)) {
                 Toast.makeText(this, R.string.downloaded, Toast.LENGTH_SHORT).show();
                 return true;
             }

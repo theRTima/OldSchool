@@ -1,9 +1,9 @@
 package com.oldschool.player;
 
 public final class RemoteFiles {
-    private static final String[] PLAYABLE = {
-            "mp3", "ogg", "oga", "aac", "m4a", "mp4", "3gp", "wav", "amr", "mid", "midi", "xmf", "mxmf", "imy"
-    };
+    public static final int QUALITY_NATIVE = 0;
+    public static final int QUALITY_MID = 1;
+    public static final int QUALITY_FAST = 2;
 
     private RemoteFiles() {
     }
@@ -12,17 +12,12 @@ public final class RemoteFiles {
         return suffix == null ? "" : suffix.trim().toLowerCase();
     }
 
-    public static boolean playable(String suffix) {
-        String e = ext(suffix);
-        for (int i = 0; i < PLAYABLE.length; i++) {
-            if (PLAYABLE[i].equals(e)) return true;
+    public static String downloadExt(String suffix, int quality) {
+        if (quality == QUALITY_NATIVE) {
+            String e = ext(suffix);
+            return e.length() > 0 ? e : "mp3";
         }
-        return false;
-    }
-
-    public static String playableExt(String suffix) {
-        String e = ext(suffix);
-        return playable(e) ? e : "mp3";
+        return "mp3";
     }
 
     public static String sanitize(String s) {
@@ -51,10 +46,10 @@ public final class RemoteFiles {
         return a + " - " + b;
     }
 
-    public static String fileName(String title, String id, String suffix) {
+    public static String fileName(String title, String id, String suffix, int quality) {
         String base = sanitize(title);
         if (base.length() == 0) base = sanitize(id);
         if (base.length() == 0) base = "track";
-        return base + "." + playableExt(suffix);
+        return base + "." + downloadExt(suffix, quality);
     }
 }

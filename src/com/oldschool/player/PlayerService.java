@@ -469,7 +469,7 @@ public class PlayerService extends Service {
                 }
                 return;
             }
-            source = new SubsonicClient(srv).streamUrl(track.remoteId, track.suffix);
+            source = new SubsonicClient(srv).streamUrl(track.remoteId, Settings.streamQuality(this));
             Log.i(TAG, "play remote " + (srv.name.length() > 0 ? srv.name : srv.url) + " " + track.remoteId);
         }
         player = new MediaPlayer();

@@ -221,16 +221,12 @@ public class TestMain {
     private static void remoteFilesTests() {
         check("ext lower", "mp3".equals(RemoteFiles.ext("MP3")));
         check("ext null", "".equals(RemoteFiles.ext(null)));
-        check("playable mp3", RemoteFiles.playable("mp3"));
-        check("playable ogg", RemoteFiles.playable("ogg"));
-        check("playable m4a", RemoteFiles.playable("m4a"));
-        check("playable wav", RemoteFiles.playable("wav"));
-        check("not playable flac", !RemoteFiles.playable("flac"));
-        check("not playable opus", !RemoteFiles.playable("opus"));
-        check("playable ext flac -> mp3", "mp3".equals(RemoteFiles.playableExt("flac")));
-        check("playable ext keeps mp3", "mp3".equals(RemoteFiles.playableExt("MP3")));
-        check("same ext for wav", "wav".equals(RemoteFiles.playableExt("wav")));
-        check("playable ext empty -> mp3", "mp3".equals(RemoteFiles.playableExt(null)));
+        check("download ext native flac", "flac".equals(RemoteFiles.downloadExt("flac", RemoteFiles.QUALITY_NATIVE)));
+        check("download ext native upper", "mp3".equals(RemoteFiles.downloadExt("MP3", RemoteFiles.QUALITY_NATIVE)));
+        check("download ext native wav", "wav".equals(RemoteFiles.downloadExt("wav", RemoteFiles.QUALITY_NATIVE)));
+        check("download ext native empty", "mp3".equals(RemoteFiles.downloadExt(null, RemoteFiles.QUALITY_NATIVE)));
+        check("download ext mid flac -> mp3", "mp3".equals(RemoteFiles.downloadExt("flac", RemoteFiles.QUALITY_MID)));
+        check("download ext fast ogg -> mp3", "mp3".equals(RemoteFiles.downloadExt("ogg", RemoteFiles.QUALITY_FAST)));
         check("sanitize chars", "a_b_c_d_e_f_g_h_i".equals(RemoteFiles.sanitize("a/b\\c:d*e?f\"g<h>i|j".replace("|j", ""))));
         check("sanitize trim", "name".equals(RemoteFiles.sanitize("  name  ")));
         check("sanitize control", "a_b".equals(RemoteFiles.sanitize("a\nb")));
@@ -239,11 +235,13 @@ public class TestMain {
         check("folder both", "Artist - Album".equals(RemoteFiles.folderName("Artist", "Album")));
         check("folder unknown artist", "Unknown artist - Album".equals(RemoteFiles.folderName("", "Album")));
         check("folder unknown album", "Artist - Unknown album".equals(RemoteFiles.folderName("Artist", null)));
-        check("file name title", "Song.mp3".equals(RemoteFiles.fileName("Song", "id", "flac")));
-        check("file name keeps mp3", "Song.mp3".equals(RemoteFiles.fileName("Song", "id", "mp3")));
-        check("file name fallback id", "id.mp3".equals(RemoteFiles.fileName("", "id", "flac")));
-        check("file name fallback track", "track.mp3".equals(RemoteFiles.fileName("", "", "flac")));
-        check("file name sanitized", "My_Song.mp3".equals(RemoteFiles.fileName("My/Song", "id", "pdf")));
+        check("file name mid flac -> mp3", "Song.mp3".equals(RemoteFiles.fileName("Song", "id", "flac", RemoteFiles.QUALITY_MID)));
+        check("file name native keeps flac", "Song.flac".equals(RemoteFiles.fileName("Song", "id", "flac", RemoteFiles.QUALITY_NATIVE)));
+        check("file name native keeps mp3", "Song.mp3".equals(RemoteFiles.fileName("Song", "id", "mp3", RemoteFiles.QUALITY_NATIVE)));
+        check("file name fallback id", "id.mp3".equals(RemoteFiles.fileName("", "id", "flac", RemoteFiles.QUALITY_MID)));
+        check("file name fallback id native", "id.flac".equals(RemoteFiles.fileName("", "id", "flac", RemoteFiles.QUALITY_NATIVE)));
+        check("file name fallback track", "track.mp3".equals(RemoteFiles.fileName("", "", "flac", RemoteFiles.QUALITY_MID)));
+        check("file name sanitized", "My_Song.mp3".equals(RemoteFiles.fileName("My/Song", "id", "pdf", RemoteFiles.QUALITY_MID)));
     }
 
     private static void jsonTests() {
@@ -387,13 +385,13 @@ public class TestMain {
             check("search params", lastPath.endsWith("/search3.view") && lastQuery.contains("query=song+one")
                     && lastQuery.contains("songCount=40") && lastQuery.contains("albumCount=0"));
 
-            String raw = albumsClient.streamUrl("s1", "mp3");
-            check("stream raw mp3", raw.contains("/rest/stream.view") && raw.contains("id=s1")
+            String raw = albumsClient.streamUrl("s1", RemoteFiles.QUALITY_NATIVE);
+            check("stream native raw", raw.contains("/rest/stream.view") && raw.contains("id=s1")
                     && raw.contains("format=raw") && raw.contains("t=" + token));
-            String trans = albumsClient.streamUrl("s1", "flac");
-            check("stream transcode flac", trans.contains("format=mp3") && trans.contains("maxBitRate=192"));
-            check("stream transcode unknown", albumsClient.streamUrl("s99", null).contains("format=mp3"));
-            check("stream raw ogg", albumsClient.streamUrl("s1", "ogg").contains("format=raw"));
+            String mid = albumsClient.streamUrl("s1", RemoteFiles.QUALITY_MID);
+            check("stream mid 192", mid.contains("format=mp3") && mid.contains("maxBitRate=192"));
+            String fast = albumsClient.streamUrl("s1", RemoteFiles.QUALITY_FAST);
+            check("stream fast 96", fast.contains("format=mp3") && fast.contains("maxBitRate=96"));
             String cover = albumsClient.coverUrl("c1", 256);
             check("cover url", cover.contains("/rest/getCoverArt.view") && cover.contains("id=c1") && cover.contains("size=256"));
         } finally {

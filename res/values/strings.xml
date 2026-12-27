@@ -97,4 +97,14 @@
     <string name="download_error_folder">Cannot create folder</string>
     <string name="download_error_write">Cannot write file</string>
     <string name="download_error_generic">Download failed</string>
+    <string name="streaming_section">Server streaming</string>
+    <string name="stream_quality_native">Native (as-is, highest quality)</string>
+    <string name="stream_quality_mid">Mid (MP3 192 kbps)</string>
+    <string name="stream_quality_fast">Fastest (MP3 96 kbps)</string>
+    <string name="stream_quality_note">Applies to the next remote track. Native sends the file as-is; Android 2.3 cannot play FLAC or Opus, so Mid (the default) is safer for those libraries.</string>
+    <string name="downloads_section">Downloads</string>
+    <string name="download_quality_native">Native (original file)</string>
+    <string name="download_quality_mid">Mid (MP3 192 kbps)</string>
+    <string name="download_quality_fast">Fastest (MP3 96 kbps)</string>
+    <string name="download_quality_note">Native keeps the original format (FLAC and Opus will not play here); Mid saves MP3 at 192 kbps, Fastest at 96 kbps.</string>
 </resources>

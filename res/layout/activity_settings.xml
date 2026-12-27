@@ -172,6 +172,98 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:text="@string/streaming_section"
+            android:textColor="#888888"
+            android:textSize="11sp" />
+
+        <RadioGroup
+            android:id="@+id/stream_quality_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/stream_native"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/stream_quality_native"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+
+            <RadioButton
+                android:id="@+id/stream_mid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/stream_quality_mid"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+
+            <RadioButton
+                android:id="@+id/stream_fast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/stream_quality_fast"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/stream_quality_note"
+            android:textColor="#888888"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/downloads_section"
+            android:textColor="#888888"
+            android:textSize="11sp" />
+
+        <RadioGroup
+            android:id="@+id/download_quality_group"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/download_native"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/download_quality_native"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+
+            <RadioButton
+                android:id="@+id/download_mid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/download_quality_mid"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+
+            <RadioButton
+                android:id="@+id/download_fast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/download_quality_fast"
+                android:textColor="#ffffff"
+                android:textSize="14sp" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/download_quality_note"
+            android:textColor="#888888"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
             android:text="@string/library"
             android:textColor="#888888"
             android:textSize="11sp" />

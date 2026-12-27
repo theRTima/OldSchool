@@ -101,4 +101,14 @@
     <string name="download_error_folder">Не удалось создать папку</string>
     <string name="download_error_write">Не удалось записать файл</string>
     <string name="download_error_generic">Ошибка загрузки</string>
+    <string name="streaming_section">Поток с сервера</string>
+    <string name="stream_quality_native">Native (как есть, высшее качество)</string>
+    <string name="stream_quality_mid">Mid (MP3 192 кбит/с)</string>
+    <string name="stream_quality_fast">Fastest (MP3 96 кбит/с)</string>
+    <string name="stream_quality_note">Применяется со следующего удалённого трека. Native передаёт файл как есть; Android 2.3 не умеет играть FLAC и Opus, поэтому для таких библиотек надёжнее Mid (по умолчанию).</string>
+    <string name="downloads_section">Загрузки</string>
+    <string name="download_quality_native">Native (исходный файл)</string>
+    <string name="download_quality_mid">Mid (MP3 192 кбит/с)</string>
+    <string name="download_quality_fast">Fastest (MP3 96 кбит/с)</string>
+    <string name="download_quality_note">Native сохраняет исходный формат (FLAC и Opus здесь не заиграют); Mid сохраняет MP3 192 кбит/с, Fastest — 96 кбит/с.</string>
 </resources>

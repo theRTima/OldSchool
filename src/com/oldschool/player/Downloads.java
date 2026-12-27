@@ -54,14 +54,18 @@ public class Downloads {
         return new File(music, RemoteFiles.folderName(artist, albumName));
     }
 
-    public static File fileFor(RemoteAlbum album, Track t) {
-        return new File(folderFor(album, t), RemoteFiles.fileName(t.title, t.remoteId, t.suffix));
+    public static File fileFor(Context ctx, RemoteAlbum album, Track t) {
+        return fileFor(album, t, Settings.downloadQuality(ctx));
     }
 
-    public static boolean isDownloaded(RemoteAlbum album, Track t) {
+    private static File fileFor(RemoteAlbum album, Track t, int quality) {
+        return new File(folderFor(album, t), RemoteFiles.fileName(t.title, t.remoteId, t.suffix, quality));
+    }
+
+    public static boolean isDownloaded(Context ctx, RemoteAlbum album, Track t) {
         if (album == null || t == null) return false;
         try {
-            return fileFor(album, t).exists();
+            return fileFor(ctx, album, t).exists();
         } catch (Exception e) {
             return false;
         }
@@ -149,7 +153,8 @@ public class Downloads {
         }
         File dir = folderFor(album, t);
         if (!dir.exists() && !dir.mkdirs()) return app.getString(R.string.download_error_folder);
-        File file = fileFor(album, t);
+        int quality = Settings.downloadQuality(app);
+        File file = fileFor(album, t, quality);
         if (file.exists()) return null;
         File tmp = new File(dir, file.getName() + ".part");
         HttpURLConnection conn = null;
@@ -157,7 +162,7 @@ public class Downloads {
         FileOutputStream out = null;
         boolean ok = false;
         try {
-            String url = new SubsonicClient(server).streamUrl(t.remoteId, t.suffix);
+            String url = new SubsonicClient(server).streamUrl(t.remoteId, quality);
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(10000);
             conn.setReadTimeout(30000);

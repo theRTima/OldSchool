@@ -169,11 +169,12 @@ public class SubsonicClient {
         return url("getCoverArt", "id", coverId, "size", String.valueOf(size));
     }
 
-    public String streamUrl(String trackId, String suffix) {
-        if (RemoteFiles.playable(suffix)) {
+    public String streamUrl(String trackId, int quality) {
+        if (quality == RemoteFiles.QUALITY_NATIVE) {
             return url("stream", "id", trackId, "format", "raw");
         }
-        return url("stream", "id", trackId, "format", "mp3", "maxBitRate", "192");
+        String bitrate = quality == RemoteFiles.QUALITY_FAST ? "96" : "192";
+        return url("stream", "id", trackId, "format", "mp3", "maxBitRate", bitrate);
     }
 
     private static String md5(String input) {

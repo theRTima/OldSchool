@@ -78,6 +78,22 @@ public class Settings {
         prefs(c).edit().putInt("track_sort", mode).apply();
     }
 
+    public static int streamQuality(Context c) {
+        return prefs(c).getInt("stream_quality", RemoteFiles.QUALITY_MID);
+    }
+
+    public static void setStreamQuality(Context c, int quality) {
+        prefs(c).edit().putInt("stream_quality", quality).apply();
+    }
+
+    public static int downloadQuality(Context c) {
+        return prefs(c).getInt("download_quality", RemoteFiles.QUALITY_MID);
+    }
+
+    public static void setDownloadQuality(Context c, int quality) {
+        prefs(c).edit().putInt("download_quality", quality).apply();
+    }
+
     public static boolean hasSession(Context c) {
         return prefs(c).getString("session_path", null) != null;
     }

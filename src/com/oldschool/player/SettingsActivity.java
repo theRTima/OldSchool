@@ -82,6 +82,30 @@ public class SettingsActivity extends PlayerActivity {
             }
         });
 
+        RadioGroup streamGroup = (RadioGroup) findViewById(R.id.stream_quality_group);
+        int sq = Settings.streamQuality(this);
+        streamGroup.check(sq == RemoteFiles.QUALITY_NATIVE ? R.id.stream_native
+                : sq == RemoteFiles.QUALITY_FAST ? R.id.stream_fast : R.id.stream_mid);
+        streamGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                int quality = checkedId == R.id.stream_native ? RemoteFiles.QUALITY_NATIVE
+                        : checkedId == R.id.stream_fast ? RemoteFiles.QUALITY_FAST : RemoteFiles.QUALITY_MID;
+                Settings.setStreamQuality(SettingsActivity.this, quality);
+            }
+        });
+
+        RadioGroup downloadGroup = (RadioGroup) findViewById(R.id.download_quality_group);
+        int dq = Settings.downloadQuality(this);
+        downloadGroup.check(dq == RemoteFiles.QUALITY_NATIVE ? R.id.download_native
+                : dq == RemoteFiles.QUALITY_FAST ? R.id.download_fast : R.id.download_mid);
+        downloadGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            public void onCheckedChanged(RadioGroup group, int checkedId) {
+                int quality = checkedId == R.id.download_native ? RemoteFiles.QUALITY_NATIVE
+                        : checkedId == R.id.download_fast ? RemoteFiles.QUALITY_FAST : RemoteFiles.QUALITY_MID;
+                Settings.setDownloadQuality(SettingsActivity.this, quality);
+            }
+        });
+
         Button rescan = (Button) findViewById(R.id.rescan);
         rescan.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
