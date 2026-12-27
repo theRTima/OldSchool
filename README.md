@@ -4,10 +4,17 @@
   <a href="README.ru.md"><b>🇷🇺 Русская версия</b></a>
 </p>
 
-An Android music player (Android 8.0 and newer) for your own music: files on the phone,
-Subsonic/Navidrome or MPD servers at home, USB DACs and DSD. The sound reaches the output
-untouched unless you ask for otherwise. The player for the old Android 2.3.6 phone lives on the
-`legacy_android` branch.
+An Android music player for your own music: files on the phone, Subsonic/Navidrome or MPD
+servers at home, USB DACs and DSD. The sound reaches the output untouched unless you ask for
+otherwise.
+
+The repository has two branches:
+
+- `main` (this one): the modern player for Android 8.0 and newer — Kotlin and Compose UI, its own
+  decoding engine, and the features described below.
+- `legacy_android`: a separate plain-Java player for Android 2.3.6 (API 10) with no external
+  libraries, made for the TCT/Alcatel MTC 960 (single-core ARMv6, 240x320, 207 MB RAM); APK about
+  100 KB. [README on legacy_android](https://github.com/theRTima/OldSchool/blob/legacy_android/README.md)
 
 ## Music
 
@@ -69,6 +76,33 @@ untouched unless you ask for otherwise. The player for the old Android 2.3.6 pho
 - Errors show up as popups: unreachable servers, failed loads or downloads, MPD errors,
   unplayable tracks.
 
+## Legacy branch (Android 2.3.6)
+
+`legacy_android` is not a stripped copy of this app: it is a separate plain-Java player built
+against the Android 2.3 (API 10) SDK (no Gradle, no AndroidX) for the old phone.
+
+- What it has: local library from `/sdcard/Music` (list/grid albums, covers, tags, all tracks and
+  sorting, search, queue, session restore), lock screen player and notification, home screen
+  widgets, volume-key track skip, settings; Subsonic/Navidrome servers with album browsing,
+  covers, remote search, album/track downloads and remote streaming.
+- What it does not have: the app's decoding engine, so no local FLAC/ALAC/Opus/DSD; no EQ, DSP,
+  ReplayGain, crossfeed, 24/32-bit output, USB DAC support, gapless playback, playlists or
+  cover-colour themes. It uses the platform `MediaPlayer` only.
+- Navidrome: streaming from a Navidrome server on a PC works on the phone, even with a FLAC-only
+  library. The app asks Navidrome for MP3 (`format=mp3`, up to 192 kbps) when the original is
+  not playable on Android 2.3; the server transcodes FLAC to MP3 on the fly and the phone
+  decodes MP3. Downloads from such a library are saved as `.mp3` under
+  `/sdcard/Music/OldSchool/<artist> - <album>/`. Only plain `http://` server addresses work:
+  Android 2.3 has no TLS 1.2, and MPD is not supported on that branch.
+- Tested phone: TCT/Alcatel MTC 960, Android 2.3.6, single-core ARMv6, 240x320, 207 MB RAM.
+  A 551-track, 35-folder library scanned in about 2.8 s; cached starts loaded in about 0.3 s;
+  the app ran in about 7 MB of Dalvik heap (16 MB limit); cover cache is capped at 3 MB; the
+  APK is about 100 KB and has no native libraries. Streaming from Navidrome on a PC worked over
+  local Wi-Fi; servers, covers, search, queue and downloads were exercised against a mock
+  Subsonic server on an emulator.
+- Build: `git checkout legacy_android`, then `./build.sh` → `OldSchool.apk`; tests with
+  `./test.sh`.
+
 ## Under the hood
 
 - Decoding runs on one worker thread (MediaExtractor/MediaCodec) into a float pipeline —
@@ -110,45 +144,6 @@ artifact and to a rolling pre-release tagged `latest`:
 - latest APK: https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk
 
 Pushing a `v*` tag creates a normal release with the same APK attached.
-
-## Layout
-
-- `engine/src/main/java/com/oldschool/engine/`
-  - `AudioFile.kt`, `Album.kt` - models
-  - `Library.kt` - MediaStore query, album grouping, sorting, search, disk cache
-  - `Covers.kt` - local album art loader and dominant colour extraction
-  - `Decoder.kt` - decode loop and seek; hands DSF files to `Dsf.kt`
-  - `Dsf.kt` - DSF container parser and DSD to PCM decoder
-  - `HttpSource.kt` - HTTP range `MediaDataSource`
-  - `Player.kt` - playback thread, queue, gapless chaining, bit-perfect state
-  - `Renderer.kt` - format conversion, channel map, resampling, DSP, output buffer
-  - `Resampler.kt` - windowed-sinc polyphase resampler
-  - `Dsp.kt` - preamp, biquad EQ, balance, mono
-  - `AutoEq.kt` - AutoEQ index search and profile parsing
-  - `Pcm.kt` - integer and float PCM conversion
-  - `Sink.kt`, `AudioTrackSink.kt` - output interface and its AudioTrack implementation
-  - `Spectrum.kt` - FFT spectrum for the graph
-  - `Probe.kt` - bit depth probe from file headers
-  - `KeepAlive.kt` - optional silent stream that keeps the output open
-- `app/src/main/java/com/oldschool/player/`
-  - `MainActivity.kt` - Compose app shell, navigation, mini player
-  - `Screens.kt` - albums, album, tracks, search, settings, equalizer & DSP, now playing, playlists
-  - `RemoteScreens.kt` - servers screen (Subsonic, MPD), remote album and cover UI
-  - `Subsonic.kt` - Subsonic client, server storage, remote cover cache
-  - `Mpd.kt` - MPD client, discovery, session, cover cache, connection history
-  - `PlayerService.kt` - foreground service, MediaSession, notification, queue
-  - `Dac.kt` - USB DAC detection
-  - `Downloads.kt` - saving remote tracks and albums to the phone
-  - `Formats.kt` - duration, size, rate, container and output labels
-  - `Theme.kt` - window themes, accents, cover-derived colour scheme
-  - `PlayerState.kt` - playback state for the UI
-  - `Settings.kt` - preferences, saved session, AutoEQ profiles
-  - `Playlists.kt` - playlists stored as JSON in preferences
-  - `VolumeSkip.kt` - fallback volume-key track skip for older Android versions
-  - `VolumeKeys.kt` - volume-key track skip through the media session (double-press / hold)
-  - `Notices.kt` - app-wide error popup
-  - `Widgets.kt`, `WidgetProviders.kt` - home screen widgets
-  - `OldSchoolApp.kt` - process start: attach cover caches
 
 ## Next
 
