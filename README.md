@@ -85,15 +85,17 @@ phones. It is plain Java with no Gradle or AndroidX, and the APK is about 100 KB
 
 - What it does: local library from `/sdcard/Music` (album list or grid, covers, sorting, search,
   queue, session restore), lock screen player and notification, widgets, volume-key track skip,
-  settings; Subsonic/Navidrome servers with covers, server search, streaming and album/track
-  downloads.
+  settings (including streaming and download quality); Subsonic/Navidrome servers with covers,
+  server search, streaming and album/track downloads.
 - What it lacks: local FLAC, ALAC, Opus and DSD playback, and the rest of the modern engine
   (equalizer, DSP, ReplayGain, crossfeed, USB DAC support, gapless playback, playlists, themes
   from cover colours and MPD). It uses the platform `MediaPlayer`.
-- Navidrome: streaming works on the phone even with a FLAC-only library. The server converts FLAC
-  to MP3 on the fly (up to 192 kbps) and the phone plays the MP3; downloads from that library are
-  saved as `.mp3` in `/sdcard/Music/OldSchool/<artist> - <album>/`. Server addresses must be plain
-  `http://` on the local network, because Android 2.3 has no TLS 1.2.
+- Navidrome: streaming and download quality can be Native (original file, highest quality), Mid
+  (MP3 192 kbps, default) or Fastest (MP3 96 kbps). With the default Mid quality a FLAC-only
+  library works on the phone: the server converts FLAC to MP3 on the fly, and downloads are saved
+  as `.mp3` in `/sdcard/Music/OldSchool/<artist> - <album>/`. Native keeps original files, which
+  means FLAC and Opus will not play on this phone. Server addresses must be plain `http://` on
+  the local network, because Android 2.3 has no TLS 1.2.
 - Tested on the TCT/Alcatel MTC 960 (Android 2.3.6, single-core ARMv6, 240x320, 207 MB RAM): a
   551-track library in 35 folders scanned in about 2.8 s, and later starts took about 0.3 s from
   cache. Memory use was about 7 MB, with covers capped at 3 MB. Streaming from Navidrome over
