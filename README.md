@@ -2,44 +2,42 @@
 
 Русская версия: [README.ru.md](README.ru.md)
 
-Music player for old Android phones. It was written for a TCT/Alcatel MTC 960
-running Android 2.3.6: a single ARMv6 core, a 240x320 screen, 207 MB of RAM.
+Music player for old Android phones, written for the TCT/Alcatel MTC 960 running Android 2.3.6.
 
 The repository has two branches:
 
-- `legacy_android` (this one): the Android 2.3.6 (API 10) player in plain Java against the Android SDK,
-  no Gradle and no AndroidX. The APK is about 100 KB.
-- `main`: the modern player for Android 8.0 and newer: Kotlin, Compose UI, its own decoding engine,
-  EQ/DSP, ReplayGain, crossfeed, USB DAC support, DSD, gapless playback and playlists.
+- `legacy_android` (this one): a small plain-Java player for Android 2.3.6 (API 10), no Gradle or
+  AndroidX, APK about 100 KB.
+- `main`: the modern player for Android 8.0 and newer, with its own decoding engine, equalizer and
+  DSP, USB DAC support, DSD, gapless playback and playlists.
   [README on main](https://github.com/theRTima/OldSchool/blob/main/README.md)
 
-This branch is the small player for the old phone: local library, album art, widgets, lock screen
-player, volume keys, plus Subsonic/Navidrome servers, remote search and downloads. It uses the
-platform `MediaPlayer` and does not have the modern engine, so without server transcoding it only
-plays formats Android 2.3 decodes itself.
+This branch keeps the basics for the old phone: local library, album art, widgets, lock screen
+player and volume keys, plus Subsonic/Navidrome servers, server search and downloads. It plays
+through Android's `MediaPlayer`, so it only handles the formats Android 2.3 knows.
 
 ## Features
 
-- album list from `/sdcard/Music`: one entry per folder with cover, name and track count (downloads land in `/sdcard/Music/OldSchool`);
-  the MediaStore index plus a directory walk for files the index missed
+- album list from `/sdcard/Music`: one entry per folder with cover, name and track count;
+  downloads go to `/sdcard/Music/OldSchool`
 - album list as a list or as a grid with big covers, 2, 3 or 4 per row (Settings)
-- album screen: cover, artist, album name and year at the top, then the tracks of the album; tap a track to play the album from it
-- all tracks: every track in the library, tap the header to sort by title, artist, album or length
+- album screen: cover, artist, album name and year at the top, then the tracks; tap a track to
+  play the album from it
+- all tracks: the whole library, tap the header to sort by title, artist, album or length
 - search: MENU, then Search; type to filter local tracks and search all saved servers at once
-- servers: MENU, then Servers; add a Subsonic-compatible server (Navidrome, Gonic, Airsonic),
-  test the connection and save it; tap a server to browse its albums and covers, open an album
-  and play or queue its tracks like local ones. Streaming from Navidrome on a PC was tested on
-  the phone below, with a FLAC-only library.
-- remote playback and downloads: MP3/OGG/AAC/M4A/WAV streams play as they are, FLAC/other files
-  are transcoded to MP3 by the server (192 kbps cap); "Download album" (MENU on an album) and
-  "Download track" (long-press a track) save files to `/sdcard/Music/OldSchool/<artist> - <album>/`,
-  skip files already there and rescan them into the local library. A FLAC library plays and
-  downloads as MP3: the phone itself never decodes FLAC.
+- servers and downloads: MENU, then Servers; add a Subsonic server (Navidrome, Gonic, Airsonic),
+  test the connection and save it. Tap a server to browse albums and covers, play or queue
+  tracks like local ones, and long-press for "Play next" or "Add to queue". "Download album"
+  (MENU in a remote album) and "Download track" (long-press a track) save files to
+  `/sdcard/Music/OldSchool/<artist> - <album>/`, skip files already there and add them to the
+  local library. MP3, OGG, AAC, M4A and WAV play as they are; FLAC and other formats are
+  converted by the server to MP3 (up to 192 kbps), so a FLAC library plays and downloads as MP3.
+  Use a plain `http://` address on your network: Android 2.3 has no TLS 1.2.
 - queue: long-press a track for "Play next" or "Add to queue"; queued tracks play before the rest
   of the album or list; MENU, then Clear queue empties it
 - resume: the last track and its position are saved; opening the app again restores them paused
-- tags are read from the m4a atoms as UTF-8, so Russian titles and artists show correctly
-- plays what Android 2.3 decodes: MP3, OGG Vorbis, WAV, AAC in M4A/MP4/3GP, AMR, MIDI
+- m4a tags, including Cyrillic, are read correctly
+- plays MP3, OGG Vorbis, WAV, AAC in M4A/MP4/3GP, AMR and MIDI
 - now playing screen: album art, title and artist, seek bar, prev/play/next
 - lock screen: the now playing screen opens over the keyguard with cover and controls
   when the screen wakes while a track is loaded; a notification with art and buttons while playing
@@ -50,32 +48,25 @@ plays formats Android 2.3 decodes itself.
 
 ## On the phone
 
-Tested on a TCT/Alcatel MTC 960 (Android 2.3.6, single-core ARMv6, 240x320, 207 MB RAM):
+Tested on the TCT/Alcatel MTC 960 (Android 2.3.6, single-core ARMv6, 240x320, 207 MB RAM):
 
-- a library of 551 tracks in 35 folders scanned in about 2.8 s; later starts loaded the cached
-  library in about 0.3 s
-- the app kept about 7 MB of Dalvik heap (16 MB limit); covers are capped at 3 MB in memory
-- the APK is about 100 KB and contains no native libraries
-- streaming from a Navidrome PC over local Wi-Fi worked on the phone, including a FLAC-only
-  library (the server transcodes FLAC to MP3; the phone decodes MP3). Server add/test, album
-  covers, remote search, queue, album/track downloads and server removal were exercised against
-  a mock Subsonic server on an emulator.
+- a library of 551 tracks in 35 folders scanned in about 2.8 s; later starts loaded the saved
+  list in about 0.3 s
+- the app used about 7 MB of memory; cover cache is limited to 3 MB
+- the APK is about 100 KB
+- streaming from Navidrome on a PC over local Wi-Fi worked on the phone, including a FLAC-only
+  library. The other server features (adding a server, covers, search, queue, downloads and
+  removal) were tested against a mock Subsonic server on an emulator.
 
-## Audio and battery
+## Playback and battery
 
-- the platform `MediaPlayer` decodes the file as it is: no equalizer, no effects, no
-  transcoding; a track fades in and out for about 200 ms at its edges, which keeps the
-  track change from popping
-- Subsonic uses plain HTTP with token+salt auth; Android 2.3 has no TLS 1.2, so use an
-  `http://` server address on the local network (FLAC/ALAC/Opus are not decodable on 2.3 and
-  are streamed/downloaded as MP3 transcodes)
-- audio focus is taken with `AUDIOFOCUS_GAIN`; if focus is lost for a moment the track
-  pauses and resumes after
-- the partial wake lock is requested with `MediaPlayer.setWakeMode` and is held only while
-  the player is started; `pause()`, `stop()` and `release()` drop it
-- the seek bar updates once a second, and only while a track plays with the screen on
-- the scan result is cached in `library.tsv`; covers load on one background thread and stay
-  in memory
+- local files play through the system `MediaPlayer` with no equalizer or effects; a track fades
+  in and out for about 200 ms so track changes do not pop
+- playback pauses when another app takes over the sound or headphones are unplugged, and resumes
+  after a short interruption
+- the CPU stays awake only while a track plays
+- the seek bar updates once a second while the screen is on
+- the library list is cached, so later starts are quicker; covers load in the background and stay in memory
 
 ## Build
 
