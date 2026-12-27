@@ -300,7 +300,7 @@ def t_topbar_bottom():
     tap_scrolled(text="Bottom")
     back()
     bar = wait(desc="Albums")
-    mini = wait(text="tone", timeout=10) if find(nodes(), text="tone") else wait(desc="Play or pause")
+    mini = wait(desc="Play or pause", timeout=10)
     assert bar["y1"] >= mini["y2"], "top bar is not below the mini player"
     tap(desc="Settings")
     wait(text="Appearance")
