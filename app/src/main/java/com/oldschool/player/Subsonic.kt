@@ -13,12 +13,37 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 
+const val QUALITY_NATIVE = 0
+const val QUALITY_MID = 1
+const val QUALITY_FAST = 2
+
 fun hashName(input: String): String {
     val md = MessageDigest.getInstance("SHA-1")
     val bytes = md.digest(input.toByteArray())
     val sb = StringBuilder()
     for (b in bytes) sb.append("%02x".format(b.toInt() and 0xFF))
     return sb.toString()
+}
+
+fun withStreamQuality(url: String, quality: Int): String {
+    if (!url.contains("/rest/stream.view")) return url
+    val base = url.substringBefore('?')
+    val query = url.substringAfter('?', "")
+    val params = query.split('&')
+        .filter { it.isNotEmpty() && !it.startsWith("format=") && !it.startsWith("maxBitRate=") }
+        .toMutableList()
+    if (quality == QUALITY_NATIVE) {
+        params.add("format=raw")
+    } else {
+        params.add("format=mp3")
+        params.add("maxBitRate=" + if (quality == QUALITY_FAST) "96" else "192")
+    }
+    return base + "?" + params.joinToString("&")
+}
+
+fun downloadExt(suffix: String, quality: Int): String {
+    if (quality == QUALITY_NATIVE) return suffix.ifEmpty { "flac" }.lowercase()
+    return "mp3"
 }
 
 data class Server(val name: String, val url: String, val user: String, val password: String)
@@ -281,17 +306,20 @@ class Subsonic(val server: Server) {
     fun coverUrl(coverId: String, size: Int): String =
         url("getCoverArt", listOf("id" to coverId, "size" to size.toString()))
 
-    fun streamUrl(trackId: String): String =
-        url("stream", listOf("id" to trackId, "format" to "raw"))
+    fun streamUrl(trackId: String, quality: Int = QUALITY_NATIVE): String {
+        if (quality == QUALITY_NATIVE) return url("stream", listOf("id" to trackId, "format" to "raw"))
+        val bitrate = if (quality == QUALITY_FAST) "96" else "192"
+        return url("stream", listOf("id" to trackId, "format" to "mp3", "maxBitRate" to bitrate))
+    }
 
-    fun audioFiles(album: RemoteAlbum, tracks: List<RemoteTrack>): List<AudioFile> {
+    fun audioFiles(album: RemoteAlbum, tracks: List<RemoteTrack>, quality: Int = QUALITY_NATIVE): List<AudioFile> {
         val albumId = album.id.hashCode().toLong()
         val out = ArrayList<AudioFile>()
         for (t in tracks) {
             out.add(
                 AudioFile(
                     id = t.id.hashCode().toLong(),
-                    path = streamUrl(t.id),
+                    path = streamUrl(t.id, quality),
                     title = t.title.ifEmpty { t.id },
                     artist = t.artist.ifEmpty { album.artist },
                     album = t.album.ifEmpty { album.name },

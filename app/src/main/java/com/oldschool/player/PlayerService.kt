@@ -615,7 +615,15 @@ class PlayerService : Service() {
         index = ((i % playlist.size) + playlist.size) % playlist.size
         errorCount = 0
         if (!requestFocus()) return
-        player.play(playlist[index])
+        var file = playlist[index]
+        if (file.isRemote) {
+            val adjusted = file.copy(path = withStreamQuality(file.path, Settings.streamQuality(this)))
+            if (adjusted.path != file.path) {
+                playlist[index] = adjusted
+                file = adjusted
+            }
+        }
+        player.play(file)
     }
 
     private fun enqueue(path: String?, next: Boolean) {

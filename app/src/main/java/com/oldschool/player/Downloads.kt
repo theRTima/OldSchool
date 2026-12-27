@@ -86,8 +86,8 @@ object Downloads {
         }
     }
 
-    private fun fileName(t: RemoteTrack): String {
-        val ext = t.suffix.ifEmpty { "flac" }.lowercase()
+    private fun fileName(t: RemoteTrack, quality: Int): String {
+        val ext = downloadExt(t.suffix, quality)
         return sanitize(t.title.ifEmpty { t.id }) + "." + ext
     }
 
@@ -103,6 +103,7 @@ object Downloads {
         if (tracks.isEmpty()) return
         val app = context.applicationContext
         scope.launch {
+            val quality = Settings.downloadQuality(app)
             val folder = folderRel(album, tracks[0])
             if (Build.VERSION.SDK_INT >= 29) {
                 val names = HashSet<String>()
@@ -120,24 +121,25 @@ object Downloads {
                 } catch (e: Exception) {
                 }
                 for (t in tracks) {
-                    if (!progress.containsKey(t.id)) downloaded[t.id] = names.contains(fileName(t))
+                    if (!progress.containsKey(t.id)) downloaded[t.id] = names.contains(fileName(t, quality))
                 }
             } else {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), folder.removePrefix(Environment.DIRECTORY_MUSIC + "/"))
                 for (t in tracks) {
-                    if (!progress.containsKey(t.id)) downloaded[t.id] = File(dir, fileName(t)).exists()
+                    if (!progress.containsKey(t.id)) downloaded[t.id] = File(dir, fileName(t, quality)).exists()
                 }
             }
         }
     }
 
     private fun save(app: Context, server: Subsonic, album: RemoteAlbum, t: RemoteTrack): String? {
-        val ext = t.suffix.ifEmpty { "flac" }.lowercase()
+        val quality = Settings.downloadQuality(app)
+        val ext = downloadExt(t.suffix, quality)
         val artist = t.artist.ifEmpty { album.artist }
         val albumName = t.album.ifEmpty { album.name }
-        val name = fileName(t)
+        val name = fileName(t, quality)
         val folder = folderRel(album, t).removePrefix(Environment.DIRECTORY_MUSIC + "/").trimEnd('/')
-        val url = server.streamUrl(t.id)
+        val url = server.streamUrl(t.id, quality)
         if (Build.VERSION.SDK_INT >= 29) {
             return saveModern(app, url, t, artist, albumName, folder, name, ext)
         }

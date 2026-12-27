@@ -393,7 +393,7 @@ private fun searchServers(context: Context, query: String): List<RemoteGroup> {
             val client = Subsonic(srv)
             val songs = client.search(query)
             if (songs.isNotEmpty()) {
-                val files = client.audioFiles(RemoteAlbum("search", "", "", ""), songs)
+                val files = client.audioFiles(RemoteAlbum("search", "", "", ""), songs, Settings.streamQuality(context))
                 out.add(RemoteGroup("subsonic", "Subsonic · " + srv.name.ifEmpty { srv.url }, files = files))
             }
         } catch (e: Exception) {
@@ -785,6 +785,8 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
     var cols by remember { mutableStateOf(Settings.gridCols(context)) }
     var lock by remember { mutableStateOf(Settings.lockScreen(context)) }
     var repeat by remember { mutableStateOf(Settings.repeat(context)) }
+    var streamQuality by remember { mutableStateOf(Settings.streamQuality(context)) }
+    var downloadQuality by remember { mutableStateOf(Settings.downloadQuality(context)) }
     var volGesture by remember { mutableStateOf(Settings.volumeGesture(context)) }
     var audioDiag by remember { mutableStateOf(Settings.audioDiag(context)) }
     var outBits by remember { mutableStateOf(Settings.outputBits(context)) }
@@ -956,6 +958,32 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
             }
             Text(
                 "Double-press works while OldSchool is open. Hold works anywhere (with a USB DAC connected the keys change media volume instead); in Hold mode Android shows an extra remote volume slider in the volume panel.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+            )
+        }
+
+        Section("Server streaming") {
+            ChoiceRow(R.drawable.ic_volume, "Streaming quality", listOf("Native", "Mid", "Fastest"), streamQuality) { i ->
+                streamQuality = i
+                Settings.setStreamQuality(context, i)
+            }
+            Text(
+                "Native streams the original file (highest quality). Mid converts to MP3 at 192 kbps and Fastest at 96 kbps. Applies to the next remote track.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+            )
+        }
+
+        Section("Downloads") {
+            ChoiceRow(R.drawable.ic_download, "Download quality", listOf("Native", "Mid", "Fastest"), downloadQuality) { i ->
+                downloadQuality = i
+                Settings.setDownloadQuality(context, i)
+            }
+            Text(
+                "Native downloads the original file. Mid saves MP3 at 192 kbps and Fastest at 96 kbps (smaller files).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)

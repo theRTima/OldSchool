@@ -114,6 +114,12 @@ object Settings {
     fun repeat(c: Context) = prefs(c).getInt("repeat", REPEAT_ALL)
     fun setRepeat(c: Context, mode: Int) = prefs(c).edit().putInt("repeat", mode).apply()
 
+    fun streamQuality(c: Context) = prefs(c).getInt("stream_quality", QUALITY_NATIVE).coerceIn(0, 2)
+    fun setStreamQuality(c: Context, v: Int) = prefs(c).edit().putInt("stream_quality", v.coerceIn(0, 2)).apply()
+
+    fun downloadQuality(c: Context) = prefs(c).getInt("download_quality", QUALITY_NATIVE).coerceIn(0, 2)
+    fun setDownloadQuality(c: Context, v: Int) = prefs(c).edit().putInt("download_quality", v.coerceIn(0, 2)).apply()
+
     fun keepAlive(c: Context) = prefs(c).getBoolean("keep_alive", false)
     fun setKeepAlive(c: Context, on: Boolean) = prefs(c).edit().putBoolean("keep_alive", on).apply()
 

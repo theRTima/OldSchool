@@ -657,8 +657,9 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
             if (error.isNotEmpty()) {
                 Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             }
-            val files = remember(list) { client.audioFiles(album, list) }
-            LaunchedEffect(list) { Downloads.checkDownloaded(context, album, list) }
+            val streamQuality = Settings.streamQuality(context)
+            val files = remember(list, streamQuality) { client.audioFiles(album, list, streamQuality) }
+            LaunchedEffect(list, Settings.downloadQuality(context)) { Downloads.checkDownloaded(context, album, list) }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(list) { t ->
                     val i = list.indexOf(t)
