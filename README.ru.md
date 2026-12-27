@@ -17,6 +17,11 @@ English version: [README.md](README.md)
 серверам и загрузка треков. Звук идёт через системный `MediaPlayer`, поэтому плеер понимает
 только форматы, которые знает Android 2.3.
 
+## Скачать
+
+- Современное приложение (Android 8.0 и новее): [OldSchool-debug.apk](https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk)
+- Приложение для старого телефона (Android 2.3.6): [OldSchool.apk](https://github.com/theRTima/OldSchool/releases/download/legacy-latest/OldSchool.apk)
+
 ## Возможности
 
 - список альбомов из `/sdcard/Music`: одна строка на папку — обложка, название и число треков;
@@ -83,6 +88,9 @@ English version: [README.md](README.md)
 ./build.sh                 # -> OldSchool.apk
 ./test.sh                  # тесты на чистой Java: теги, сортировка, JSON, Subsonic API и имена файлов загрузки
 ```
+
+Каждый push в `legacy_android` запускает тесты, собирает APK и обновляет релиз `legacy-latest`,
+на который ведёт ссылка выше.
 
 ## Установка
 

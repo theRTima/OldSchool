@@ -16,6 +16,11 @@ This branch keeps the basics for the old phone: local library, album art, widget
 player and volume keys, plus Subsonic/Navidrome servers, server search and downloads. It plays
 through Android's `MediaPlayer`, so it only handles the formats Android 2.3 knows.
 
+## Download
+
+- Modern app (Android 8.0 and newer): [OldSchool-debug.apk](https://github.com/theRTima/OldSchool/releases/download/latest/OldSchool-debug.apk)
+- Legacy app (Android 2.3.6): [OldSchool.apk](https://github.com/theRTima/OldSchool/releases/download/legacy-latest/OldSchool.apk)
+
 ## Features
 
 - album list from `/sdcard/Music`: one entry per folder with cover, name and track count;
@@ -77,6 +82,9 @@ set `ANDROID_HOME` if the SDK is not in a default location.
 ./build.sh                 # -> OldSchool.apk
 ./test.sh                  # plain-Java tests: tags, sorting, JSON, Subsonic API and download naming
 ```
+
+Every push to `legacy_android` runs the tests, builds the APK and updates the `legacy-latest`
+release used by the download link above.
 
 ## Install
 
