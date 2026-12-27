@@ -85,4 +85,20 @@
     <string name="no_tracks">Нет треков</string>
     <string name="refresh">Обновить</string>
     <string name="server_not_found">Сервер не найден</string>
+    <string name="download">Скачать</string>
+    <string name="download_track">Скачать трек</string>
+    <string name="download_album">Скачать альбом</string>
+    <string name="downloaded">Скачано</string>
+    <string name="download_track_confirm">Скачать этот трек?</string>
+    <string name="downloading_track">Скачивание: %1$s</string>
+    <string name="downloading_album">Скачивание треков: %1$d</string>
+    <string name="downloading_progress">Скачивание %1$d/%2$d: %3$s</string>
+    <string name="saved_track">Сохранено: %1$s</string>
+    <string name="download_failed_track">Ошибка загрузки: %1$s — %2$s</string>
+    <string name="album_saved">Альбом сохранён (%1$d)</string>
+    <string name="album_failed">Ошибка загрузки: %1$d из %2$d треков — %3$s</string>
+    <string name="download_error_storage">Память недоступна</string>
+    <string name="download_error_folder">Не удалось создать папку</string>
+    <string name="download_error_write">Не удалось записать файл</string>
+    <string name="download_error_generic">Ошибка загрузки</string>
 </resources>

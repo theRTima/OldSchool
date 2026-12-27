@@ -81,4 +81,20 @@
     <string name="no_tracks">No tracks</string>
     <string name="refresh">Refresh</string>
     <string name="server_not_found">Server not found</string>
+    <string name="download">Download</string>
+    <string name="download_track">Download track</string>
+    <string name="download_album">Download album</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="download_track_confirm">Download this track?</string>
+    <string name="downloading_track">Downloading: %1$s</string>
+    <string name="downloading_album">Downloading tracks: %1$d</string>
+    <string name="downloading_progress">Downloading %1$d/%2$d: %3$s</string>
+    <string name="saved_track">Saved: %1$s</string>
+    <string name="download_failed_track">Download failed: %1$s — %2$s</string>
+    <string name="album_saved">Album saved (%1$d)</string>
+    <string name="album_failed">Download failed: %1$d of %2$d tracks — %3$s</string>
+    <string name="download_error_storage">Storage not available</string>
+    <string name="download_error_folder">Cannot create folder</string>
+    <string name="download_error_write">Cannot write file</string>
+    <string name="download_error_generic">Download failed</string>
 </resources>
