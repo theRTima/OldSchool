@@ -31,7 +31,6 @@ public class RemoteAlbumActivity extends PlayerActivity {
     private static final int CTX_PLAY_NEXT = 200;
     private static final int CTX_QUEUE = 201;
     private static final int CTX_DOWNLOAD = 202;
-    private static final int CTX_DOWNLOADED = 203;
 
     private final Handler handler = new Handler();
     private final ArrayList<Track> tracks = new ArrayList<Track>();
@@ -75,17 +74,9 @@ public class RemoteAlbumActivity extends PlayerActivity {
         list.setAdapter(adapter);
         list.setOnCreateContextMenuListener(new View.OnCreateContextMenuListener() {
             public void onCreateContextMenu(ContextMenu menu, View v, ContextMenu.ContextMenuInfo menuInfo) {
-                AdapterView.AdapterContextMenuInfo info = (AdapterView.AdapterContextMenuInfo) menuInfo;
-                Track t = info != null ? adapter.getTrack(info.position) : null;
                 menu.add(0, CTX_PLAY_NEXT, 0, getString(R.string.play_next));
                 menu.add(0, CTX_QUEUE, 1, getString(R.string.add_to_queue));
-                if (t != null) {
-                    if (Downloads.isDownloaded(album, t)) {
-                        menu.add(0, CTX_DOWNLOADED, 2, getString(R.string.downloaded)).setEnabled(false);
-                    } else {
-                        menu.add(0, CTX_DOWNLOAD, 2, getString(R.string.download_track));
-                    }
-                }
+                menu.add(0, CTX_DOWNLOAD, 2, getString(R.string.download_track));
             }
         });
         list.setOnItemClickListener(new AdapterView.OnItemClickListener() {
@@ -107,13 +98,16 @@ public class RemoteAlbumActivity extends PlayerActivity {
     public boolean onContextItemSelected(MenuItem item) {
         int id = item.getItemId();
         if (id != CTX_PLAY_NEXT && id != CTX_QUEUE && id != CTX_DOWNLOAD) {
-            if (id == CTX_DOWNLOADED) return true;
             return super.onContextItemSelected(item);
         }
         AdapterView.AdapterContextMenuInfo info = (AdapterView.AdapterContextMenuInfo) item.getMenuInfo();
         final Track t = info != null ? adapter.getTrack(info.position) : null;
         if (t == null) return true;
         if (id == CTX_DOWNLOAD) {
+            if (Downloads.isDownloaded(album, t)) {
+                Toast.makeText(this, R.string.downloaded, Toast.LENGTH_SHORT).show();
+                return true;
+            }
             new AlertDialog.Builder(this)
                     .setMessage(R.string.download_track_confirm)
                     .setPositiveButton(R.string.download, new DialogInterface.OnClickListener() {
