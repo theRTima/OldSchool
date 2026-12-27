@@ -95,6 +95,7 @@ public class SettingsActivity extends PlayerActivity {
         MusicLibrary.reset(this);
         Covers.clear();
         AlbumArt.clear();
+        RemoteCovers.clear();
         Bg.run(new Runnable() {
             public void run() {
                 final int albums = MusicLibrary.albums(SettingsActivity.this).size();

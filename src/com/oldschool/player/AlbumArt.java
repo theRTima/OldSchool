@@ -42,13 +42,13 @@ public class AlbumArt {
         synchronized (cache) {
             Bitmap b = cache.get(key);
             if (b != null) return b;
-            if (missing.contains(key)) return null;
+            if (!t.isRemote() && missing.contains(key)) return null;
         }
         Bitmap b = load(ctx, t);
         synchronized (cache) {
             if (b != null) {
                 cache.put(key, b);
-            } else {
+            } else if (!t.isRemote()) {
                 missing.add(key);
             }
         }
@@ -92,11 +92,22 @@ public class AlbumArt {
     }
 
     private static String key(Track t) {
+        if (t.isRemote()) {
+            String server = t.server != null ? t.server : "";
+            if (t.coverId != null && t.coverId.length() > 0) return "remote:" + server + ":" + t.coverId;
+            return "remote:" + server + ":album:" + (t.album != null ? t.album : "");
+        }
         int slash = t.path.lastIndexOf('/');
         return slash > 0 ? t.path.substring(0, slash) : t.path;
     }
 
     private static Bitmap load(Context ctx, Track t) {
+        if (t.isRemote()) {
+            Server srv = Servers.find(ctx, t.server);
+            if (srv == null || t.coverId == null || t.coverId.length() == 0) return null;
+            String url = new SubsonicClient(srv).coverUrl(t.coverId, 320);
+            return RemoteCovers.get(url);
+        }
         try {
             String artPath = albumArtPath(ctx, t);
             if (artPath != null) {
