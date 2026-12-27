@@ -1,18 +1,39 @@
 package com.oldschool.player;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
 
 public class TestMain {
     private static int passed;
     private static int failed;
+    private static String lastPath = "";
+    private static String lastQuery = "";
 
     public static void main(String[] args) throws Exception {
         trackTests();
         albumInfoTests();
         mp4Tests();
         sortTests();
+        remoteTrackTests();
+        remoteFilesTests();
+        jsonTests();
+        serversTests();
+        subsonicTests();
         System.out.println("passed " + passed + ", failed " + failed);
         if (failed > 0) System.exit(1);
     }
@@ -171,5 +192,212 @@ public class TestMain {
             k += p.length;
         }
         return out;
+    }
+
+    private static void remoteTrackTests() throws Exception {
+        Track local = new Track("/sdcard/Music/a/01 song.m4a", "Title", "Artist", "Album", 1000);
+        check("local not remote", !local.isRemote());
+        check("local server null", local.server == null && local.remoteId == null);
+
+        String path = Track.remotePath("http://box:4533", "s1");
+        Track r = new Track(path, "Song", "Band", "Record", 123000L, "http://box:4533", "s1", "al1", "flac");
+        check("remote flag", r.isRemote());
+        check("remote fields", "s1".equals(r.remoteId) && "al1".equals(r.coverId) && "flac".equals(r.suffix));
+        check("remote name", "Song".equals(r.name()));
+        check("remote path unique", "subsonic:http://box:4533#s1".equals(path));
+        check("remote duration", Track.time(r.duration).equals("2:03"));
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        ObjectOutputStream oos = new ObjectOutputStream(bos);
+        oos.writeObject(r);
+        oos.close();
+        ObjectInputStream ois = new ObjectInputStream(new ByteArrayInputStream(bos.toByteArray()));
+        Track copy = (Track) ois.readObject();
+        check("remote serializable", copy.isRemote() && "s1".equals(copy.remoteId)
+                && "Record".equals(copy.album) && copy.duration == 123000L && "flac".equals(copy.suffix));
+        check("remote path copy", path.equals(copy.path));
+    }
+
+    private static void remoteFilesTests() {
+        check("ext lower", "mp3".equals(RemoteFiles.ext("MP3")));
+        check("ext null", "".equals(RemoteFiles.ext(null)));
+        check("playable mp3", RemoteFiles.playable("mp3"));
+        check("playable ogg", RemoteFiles.playable("ogg"));
+        check("playable m4a", RemoteFiles.playable("m4a"));
+        check("playable wav", RemoteFiles.playable("wav"));
+        check("not playable flac", !RemoteFiles.playable("flac"));
+        check("not playable opus", !RemoteFiles.playable("opus"));
+        check("playable ext flac -> mp3", "mp3".equals(RemoteFiles.playableExt("flac")));
+        check("playable ext keeps mp3", "mp3".equals(RemoteFiles.playableExt("MP3")));
+        check("same ext for wav", "wav".equals(RemoteFiles.playableExt("wav")));
+        check("playable ext empty -> mp3", "mp3".equals(RemoteFiles.playableExt(null)));
+        check("sanitize chars", "a_b_c_d_e_f_g_h_i".equals(RemoteFiles.sanitize("a/b\\c:d*e?f\"g<h>i|j".replace("|j", ""))));
+        check("sanitize trim", "name".equals(RemoteFiles.sanitize("  name  ")));
+        check("sanitize control", "a_b".equals(RemoteFiles.sanitize("a\nb")));
+        String longName = "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890";
+        check("sanitize limit", RemoteFiles.sanitize(longName).length() == 80);
+        check("folder both", "Artist - Album".equals(RemoteFiles.folderName("Artist", "Album")));
+        check("folder unknown artist", "Unknown artist - Album".equals(RemoteFiles.folderName("", "Album")));
+        check("folder unknown album", "Artist - Unknown album".equals(RemoteFiles.folderName("Artist", null)));
+        check("file name title", "Song.mp3".equals(RemoteFiles.fileName("Song", "id", "flac")));
+        check("file name keeps mp3", "Song.mp3".equals(RemoteFiles.fileName("Song", "id", "mp3")));
+        check("file name fallback id", "id.mp3".equals(RemoteFiles.fileName("", "id", "flac")));
+        check("file name fallback track", "track.mp3".equals(RemoteFiles.fileName("", "", "flac")));
+        check("file name sanitized", "My_Song.mp3".equals(RemoteFiles.fileName("My/Song", "id", "pdf")));
+    }
+
+    private static void jsonTests() {
+        Object v = Json.parse(" { \"a\" : [1, 2.5, \"x\\u0410\\n\\\"q\\\"\", true, false, null], \"b\": {\"c\": \"\"} } ");
+        check("json map", v instanceof Map);
+        Map<?, ?> m = (Map<?, ?>) v;
+        List<?> a = (List<?>) m.get("a");
+        check("json int", Long.valueOf(1L).equals(a.get(0)));
+        check("json double", Double.valueOf(2.5).equals(a.get(1)));
+        check("json string", "x\u0410\n\"q\"".equals(a.get(2)));
+        check("json bool", Boolean.TRUE.equals(a.get(3)) && Boolean.FALSE.equals(a.get(4)));
+        check("json null", a.get(5) == null);
+        check("json nested", "".equals(((Map<?, ?>) m.get("b")).get("c")));
+        check("json negative", Long.valueOf(-42L).equals(Json.parse("-42")));
+        check("json exponent", Double.valueOf(1.0e2).equals(Json.parse("1e2")));
+        boolean bad = false;
+        try {
+            Json.parse("{\"a\": }");
+        } catch (Exception e) {
+            bad = true;
+        }
+        check("json invalid", bad);
+        check("json quote", "\"a\\\"b\\\\c\\n\\u0001\"".equals(Json.quote("a\"b\\c\n\u0001")));
+        String cyr = "\u041a\u0430\u0431\u043b\u0443\u043a\u0438 \"q\"";
+        check("json quote roundtrip", cyr.equals(Json.parse(Json.quote(cyr))));
+    }
+
+    private static void serversTests() {
+        ArrayList<Server> list = new ArrayList<Server>();
+        list.add(new Server("Home", "http://192.168.1.10:4533", "timur", "p\"ass\\1"));
+        ArrayList<Server> empty = Servers.decode(Servers.encode(list));
+        check("servers roundtrip count", empty.size() == 1);
+        Server s = empty.get(0);
+        check("servers roundtrip fields", "Home".equals(s.name) && "http://192.168.1.10:4533".equals(s.url)
+                && "timur".equals(s.user) && "p\"ass\\1".equals(s.password));
+        check("servers decode bad", Servers.decode("not json").size() == 0);
+        check("servers decode empty", Servers.decode("[]").size() == 0);
+        check("servers encode empty", "[]".equals(Servers.encode(new ArrayList<Server>())));
+    }
+
+    private static String md5hex(String s) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("MD5");
+        byte[] b = md.digest(s.getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < b.length; i++) {
+            int x = b[i] & 0xFF;
+            if (x < 16) sb.append('0');
+            sb.append(Integer.toHexString(x));
+        }
+        return sb.toString();
+    }
+
+    private static void subsonicTests() throws Exception {
+        HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        http.createContext("/", new HttpHandler() {
+            public void handle(HttpExchange ex) throws java.io.IOException {
+                String path = ex.getRequestURI().getPath();
+                String query = ex.getRequestURI().getRawQuery();
+                lastPath = path;
+                lastQuery = query == null ? "" : query;
+                int code = 200;
+                String body;
+                if (query != null && query.contains("u=bad")) {
+                    body = "{\"subsonic-response\":{\"status\":\"failed\",\"version\":\"1.16.1\",\"error\":{\"code\":40,\"message\":\"Wrong username or password\"}}}";
+                } else if (query != null && query.contains("u=html")) {
+                    body = "<html>no</html>";
+                } else if (query != null && query.contains("u=err500")) {
+                    code = 500;
+                    body = "oops";
+                } else if (path.endsWith("/ping.view")) {
+                    body = "{\"subsonic-response\":{\"status\":\"ok\",\"version\":\"1.16.1\"}}";
+                } else if (path.endsWith("/getAlbumList2.view")) {
+                    body = "{\"subsonic-response\":{\"status\":\"ok\",\"albumList2\":{\"album\":["
+                            + "{\"id\":\"al1\",\"name\":\"First\",\"artist\":\"Band\",\"coverArt\":\"c1\"},"
+                            + "{\"id\":\"al2\",\"name\":\"Second\",\"artist\":\"Other\",\"coverArt\":null},"
+                            + "{\"id\":\"al3\",\"name\":\"Third\",\"artist\":\"Third\",\"coverArt\":\"null\"}"
+                            + "]}}}";
+                } else if (path.endsWith("/getAlbum.view")) {
+                    body = "{\"subsonic-response\":{\"status\":\"ok\",\"album\":{\"id\":\"al1\",\"name\":\"First\",\"artist\":\"Band\",\"song\":["
+                            + "{\"id\":\"s1\",\"title\":\"One\",\"album\":\"First\",\"artist\":\"Band\",\"duration\":123,\"suffix\":\"flac\",\"size\":1000,\"bitRate\":900,\"coverArt\":\"\"},"
+                            + "{\"id\":\"s2\",\"title\":\"Two\",\"album\":\"\",\"artist\":\"\",\"duration\":61,\"suffix\":\"MP3\",\"coverArt\":\"cc\"}"
+                            + "]}}}";
+                } else if (path.endsWith("/search3.view")) {
+                    body = "{\"subsonic-response\":{\"status\":\"ok\",\"searchResult3\":{\"song\":["
+                            + "{\"id\":\"s9\",\"title\":\"Found\",\"album\":\"Some\",\"artist\":\"Who\",\"duration\":200,\"suffix\":\"ogg\"}"
+                            + "]}}}";
+                } else {
+                    body = "{\"subsonic-response\":{\"status\":\"failed\",\"error\":{\"message\":\"Unknown method\"}}}";
+                }
+                byte[] data = body.getBytes("UTF-8");
+                ex.sendResponseHeaders(code, data.length);
+                OutputStream os = ex.getResponseBody();
+                os.write(data);
+                os.close();
+            }
+        });
+        http.start();
+        try {
+            String base = "http://127.0.0.1:" + http.getAddress().getPort();
+            Server srv = new Server("Home", base + "/", "user", "secret");
+            SubsonicClient c = new SubsonicClient(srv);
+            check("normalize url", ("http://127.0.0.1:" + http.getAddress().getPort()).equals(SubsonicClient.normalizeUrl(base + "//")));
+            check("normalize adds scheme", "http://box:4533".equals(SubsonicClient.normalizeUrl("box:4533")));
+            check("ping ok", c.pingError() == null);
+            check("ping path", "/rest/ping.view".equals(lastPath));
+            String token = md5hex("secretoldschool");
+            check("ping auth params", lastQuery.contains("u=user") && lastQuery.contains("t=" + token)
+                    && lastQuery.contains("s=oldschool") && lastQuery.contains("c=OldSchool")
+                    && lastQuery.contains("f=json") && lastQuery.contains("v=1.16.1"));
+
+            check("ping wrong password", "Wrong username or password".equals(new SubsonicClient(new Server("", base, "bad", "x")).pingError()));
+            check("ping html", "Bad response".equals(new SubsonicClient(new Server("", base, "html", "x")).pingError()));
+            check("ping http 500", "HTTP 500".equals(new SubsonicClient(new Server("", base, "err500", "x")).pingError()));
+
+            SubsonicClient albumsClient = new SubsonicClient(srv);
+            ArrayList<RemoteAlbum> albums = albumsClient.albums(20, 30);
+            check("albums count", albums.size() == 3);
+            check("albums fields", "al1".equals(albums.get(0).id) && "First".equals(albums.get(0).name)
+                    && "Band".equals(albums.get(0).artist) && "c1".equals(albums.get(0).coverId));
+            check("albums null coverArt", "".equals(albums.get(1).coverId));
+            check("albums string null coverArt", "".equals(albums.get(2).coverId));
+            check("albums params", lastQuery.contains("type=alphabeticalByName") && lastQuery.contains("size=30")
+                    && lastQuery.contains("offset=20"));
+
+            ArrayList<Track> tracks = albumsClient.albumTracks(albums.get(0));
+            check("album tracks count", tracks.size() == 2);
+            Track t1 = tracks.get(0);
+            check("track remote", t1.isRemote() && "s1".equals(t1.remoteId));
+            check("track metadata", "One".equals(t1.title) && "Band".equals(t1.artist)
+                    && "First".equals(t1.album) && t1.duration == 123000L && "flac".equals(t1.suffix));
+            check("track cover fallback album", "c1".equals(t1.coverId) && srv.url.equals(t1.server));
+            check("track path", Track.remotePath(srv.url, "s1").equals(t1.path));
+            Track t2 = tracks.get(1);
+            check("track fallbacks", "Band".equals(t2.artist) && "First".equals(t2.album)
+                    && "cc".equals(t2.coverId) && "MP3".equals(t2.suffix) && t2.duration == 61000L);
+            check("getAlbum param", lastPath.endsWith("/getAlbum.view") && lastQuery.contains("id=al1"));
+
+            ArrayList<Track> found = albumsClient.search("song one");
+            check("search result", found.size() == 1 && "s9".equals(found.get(0).remoteId)
+                    && "Found".equals(found.get(0).title) && "ogg".equals(found.get(0).suffix));
+            check("search params", lastPath.endsWith("/search3.view") && lastQuery.contains("query=song+one")
+                    && lastQuery.contains("songCount=40") && lastQuery.contains("albumCount=0"));
+
+            String raw = albumsClient.streamUrl("s1", "mp3");
+            check("stream raw mp3", raw.contains("/rest/stream.view") && raw.contains("id=s1")
+                    && raw.contains("format=raw") && raw.contains("t=" + token));
+            String trans = albumsClient.streamUrl("s1", "flac");
+            check("stream transcode flac", trans.contains("format=mp3") && trans.contains("maxBitRate=192"));
+            check("stream transcode unknown", albumsClient.streamUrl("s99", null).contains("format=mp3"));
+            check("stream raw ogg", albumsClient.streamUrl("s1", "ogg").contains("format=raw"));
+            String cover = albumsClient.coverUrl("c1", 256);
+            check("cover url", cover.contains("/rest/getCoverArt.view") && cover.contains("id=c1") && cover.contains("size=256"));
+        } finally {
+            http.stop(0);
+        }
     }
 }

@@ -1,18 +1,41 @@
 package com.oldschool.player;
 
-public class Track {
+public class Track implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
+
     public final String path;
     public final String title;
     public final String artist;
     public final String album;
     public final long duration;
+    public final String server;
+    public final String remoteId;
+    public final String coverId;
+    public final String suffix;
 
     public Track(String path, String title, String artist, String album, long duration) {
+        this(path, title, artist, album, duration, null, null, null, null);
+    }
+
+    public Track(String path, String title, String artist, String album, long duration,
+                 String server, String remoteId, String coverId, String suffix) {
         this.path = path;
         this.title = title;
         this.artist = artist;
         this.album = album;
         this.duration = duration;
+        this.server = server;
+        this.remoteId = remoteId;
+        this.coverId = coverId;
+        this.suffix = suffix;
+    }
+
+    public boolean isRemote() {
+        return remoteId != null && remoteId.length() > 0;
+    }
+
+    public static String remotePath(String serverUrl, String id) {
+        return "subsonic:" + serverUrl + "#" + id;
     }
 
     public String name() {
