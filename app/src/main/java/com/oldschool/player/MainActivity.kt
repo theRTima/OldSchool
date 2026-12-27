@@ -3,7 +3,11 @@ package com.oldschool.player
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -65,26 +69,122 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+    private val dpHandler = Handler(Looper.getMainLooper())
+    private var dpPressed = false
+    private var dpUp = false
+    private var dpRepeating = false
+    private var dpTapPending = false
+    private var dpTapUp = false
+    private var dpTapAt = 0L
+    private val dpTapRun = Runnable {
+        if (dpTapPending) {
+            dpTapPending = false
+            stepVolume(dpTapUp)
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         Dac.refresh(this)
     }
 
+    override fun onPause() {
+        super.onPause()
+        flushPendingStep()
+        dpPressed = false
+        dpRepeating = false
+    }
+
+    override fun onDestroy() {
+        dpHandler.removeCallbacks(dpTapRun)
+        super.onDestroy()
+    }
+
+    private fun gestureActive(): Boolean {
+        val svc = PlayerService.instance ?: return false
+        return svc.doubleGestureActive()
+    }
+
+    private fun stepVolume(up: Boolean) {
+        val am = getSystemService(AudioManager::class.java) ?: return
+        try {
+            am.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                AudioManager.FLAG_SHOW_UI
+            )
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun flushPendingStep() {
+        dpHandler.removeCallbacks(dpTapRun)
+        if (dpTapPending) {
+            dpTapPending = false
+            stepVolume(dpTapUp)
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
-        if (Dac.present && (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN)) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                PlayerService.adjustGain(if (code == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
+        val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (!isVolume || !gestureActive()) {
+            if (isVolume && dpPressed) {
+                flushPendingStep()
+                dpPressed = false
+                dpRepeating = false
             }
-            return true
+            return super.dispatchKeyEvent(event)
         }
-        return super.dispatchKeyEvent(event)
+        val up = code == KeyEvent.KEYCODE_VOLUME_UP
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    dpPressed = true
+                    dpUp = up
+                    dpRepeating = false
+                } else {
+                    if (!dpRepeating) {
+                        dpRepeating = true
+                        flushPendingStep()
+                        stepVolume(up)
+                    }
+                    stepVolume(up)
+                }
+                return true
+            }
+            KeyEvent.ACTION_UP -> {
+                if (dpPressed && !dpRepeating) {
+                    val now = SystemClock.uptimeMillis()
+                    if (dpTapPending && dpTapUp == up && now - dpTapAt in MIN_GAP_MS..DOUBLE_WINDOW_MS) {
+                        dpHandler.removeCallbacks(dpTapRun)
+                        dpTapPending = false
+                        val svc = PlayerService.instance
+                        if (svc != null) {
+                            if (up) svc.next() else svc.prev()
+                        }
+                    } else {
+                        flushPendingStep()
+                        dpTapPending = true
+                        dpTapUp = up
+                        dpTapAt = now
+                        dpHandler.removeCallbacks(dpTapRun)
+                        dpHandler.postDelayed(dpTapRun, DOUBLE_WINDOW_MS)
+                    }
+                }
+                dpPressed = false
+                dpRepeating = false
+                return true
+            }
+            else -> return true
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Theme.mode = Settings.theme(this)
         Theme.accent = Settings.accent(this)
+        Theme.customAccent = Settings.accentCustom(this)
         Settings.topBarBottomState = Settings.topBarBottom(this)
         com.oldschool.engine.Library.applyFolders(Settings.folders(this))
         setContent {
@@ -101,6 +201,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        private const val DOUBLE_WINDOW_MS = 350L
+        private const val MIN_GAP_MS = 15L
     }
 }
 

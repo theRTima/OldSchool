@@ -1,9 +1,8 @@
 package com.oldschool.player
 
 import android.content.Context
-import android.hardware.usb.UsbConstants
-import android.hardware.usb.UsbDevice
-import android.hardware.usb.UsbManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,28 +10,19 @@ import androidx.compose.runtime.setValue
 object Dac {
     var present by mutableStateOf(false)
     var name by mutableStateOf("")
+    var type by mutableStateOf(AudioDeviceInfo.TYPE_UNKNOWN)
 
     fun refresh(ctx: Context) {
-        val usb = ctx.getSystemService(Context.USB_SERVICE) as? UsbManager
-        val dev = usb?.let { findAudioDevice(it) }
-        if (dev == null) {
-            present = false
-            name = ""
-            return
-        }
-        present = true
-        name = dev.productName?.toString()?.takeIf { it.isNotBlank() } ?: "USB DAC"
-    }
-
-    private fun findAudioDevice(usb: UsbManager): UsbDevice? {
-        for (d in usb.deviceList.values) {
-            try {
-                for (i in 0 until d.interfaceCount) {
-                    if (d.getInterface(i).interfaceClass == UsbConstants.USB_CLASS_AUDIO) return d
-                }
-            } catch (e: Exception) {
+        val am = ctx.getSystemService(AudioManager::class.java)
+        val dev = try {
+            am?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE
             }
+        } catch (e: Exception) {
+            null
         }
-        return null
+        present = dev != null
+        type = dev?.type ?: AudioDeviceInfo.TYPE_UNKNOWN
+        name = dev?.productName?.toString()?.takeIf { it.isNotBlank() } ?: if (dev != null) "USB DAC" else ""
     }
 }

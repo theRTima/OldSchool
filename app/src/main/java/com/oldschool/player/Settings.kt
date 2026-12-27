@@ -63,6 +63,8 @@ object Settings {
 
     fun accent(c: Context) = prefs(c).getInt("accent", 0)
     fun setAccent(c: Context, v: Int) = prefs(c).edit().putInt("accent", v).apply()
+    fun accentCustom(c: Context) = prefs(c).getInt("accent_custom", 0xFF4FC3D9.toInt())
+    fun setAccentCustom(c: Context, v: Int) = prefs(c).edit().putInt("accent_custom", v).apply()
 
     fun view(c: Context) = prefs(c).getInt("view", VIEW_GRID)
     fun setView(c: Context, v: Int) = prefs(c).edit().putInt("view", v).apply()

@@ -27,8 +27,10 @@ object Theme {
         Accent("Cyan", 0xFF4FC3D9, 0xFF0E2229)
     )
 
+    val CUSTOM = accents.size
     var mode by mutableStateOf(DARK)
     var accent by mutableStateOf(0)
+    var customAccent by mutableStateOf(0xFF4FC3D9.toInt())
 
     fun scheme(): ColorScheme = scheme(mode, accent)
 
@@ -230,10 +232,29 @@ object Theme {
         return hsvColor(h, s, (lo + hi) / 2f)
     }
 
+    fun readableOnColor(argb: Int): Color = readableOn(argb)
+
     fun scheme(mode: Int, accentIndex: Int): ColorScheme {
-        val a = accents.getOrElse(accentIndex) { accents[0] }
-        val primary = Color(a.color)
-        val onPrimary = Color(a.on)
+        val primary: Color
+        val onPrimary: Color
+        if (accentIndex == CUSTOM) {
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(customAccent, hsv)
+            val s = hsv[1].coerceIn(0.15f, 0.80f)
+            if (mode == LIGHT) {
+                val p = atLuminance(hsv[0], s, 0.14f, 0.22f, 0.86f)
+                primary = Color(p)
+                onPrimary = readableOn(p)
+            } else {
+                val (p, o) = darkPrimary(hsv[0], s)
+                primary = Color(p)
+                onPrimary = o
+            }
+        } else {
+            val a = accents.getOrElse(accentIndex) { accents[0] }
+            primary = Color(a.color)
+            onPrimary = Color(a.on)
+        }
         return when (mode) {
             LIGHT -> lightColorScheme(
                 primary = primary,

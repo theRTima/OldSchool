@@ -21,10 +21,11 @@ untouched unless you ask for otherwise. The player for the old Android 2.3.6 pho
 - Gapless playback: an album plays through without gaps, even when its tracks have different
   sample rates.
 - Formats: FLAC, WAV, MP3, AAC, ALAC, OGG, Opus, and DSF (DSD64) decoded by the app itself.
-- Volume keys: while a track is playing, a double press or a hold on volume up/down changes the
-  track — screen on, screen off or in another app — and single presses keep changing the volume as
-  usual. Choose Off, Double-press or Hold under "Volume buttons" in Settings. Ignored while a USB
-  DAC is connected (the keys belong to its gain).
+- Volume keys: single presses always change Android's media volume and show the normal system
+  panel. Choose Off, Double-press or Hold under "Volume buttons" in Settings. Double-press changes
+  track while OldSchool is open; Hold works anywhere (screen on, screen off, other apps) — in Hold
+  mode Android adds a remote volume slider to its panel, in Double-press mode the panel stays the
+  usual single slider. While a USB DAC is connected the keys just change media volume.
 - Plays in the background: notification and lock screen with cover, "artist · source", controls
   and seek; an optional keep-alive stream holds the audio output open between tracks.
 
@@ -35,24 +36,28 @@ untouched unless you ask for otherwise. The player for the old Android 2.3.6 pho
 - AutoEQ: search the AutoEQ headphone database without leaving the app, download a correction
   profile for your headphones and apply it. Saved profiles stay on the phone, ready to switch or
   remove.
-- USB DAC: the now-playing screen shows a gain slider for the DAC's hardware volume in dB. While
-  a DAC with volume control is the output, the phone's own stream stays at full volume and the
-  volume keys move the DAC; its level is remembered per device and restored on unplug.
+- USB DAC: when a USB DAC is connected, Now playing shows a Media volume row with a dB readout.
+  It is Android's own media volume for the USB output, so the system panel, the hardware keys and
+  the in-app slider are always in sync; Android remembers the level per output type across unplug
+  and replug. Below maximum Android attenuates in the mixer (no true DAC hardware volume yet — a
+  direct USB driver is planned).
 - Bit-perfect indicator: lights up when the track reaches the output untouched — native 16-bit
-  PCM at the file's own sample rate and channels, with no EQ or resampling. Enabling DSP,
-  software volume changes or rate conversion turns it off.
+  PCM at the file's own sample rate and channels, no EQ or resampling, and media volume at
+  maximum. Below maximum Android attenuates in the mixer; DSP, rate conversion or any attenuation
+  turn it off.
 - DSD: DSF (DSD64) files decode in the app, from local files and server streams.
 
 ## Interface
 
 - Now playing: cover, title, artist, format line (size, rate, bit depth, bitrate, container),
-  seek bar, transport, output device, bit-perfect chip, DAC gain slider. Tap the cover for a
-  spectrum graph in the cover's colours.
+  seek bar, transport, output device, bit-perfect chip and, with a USB DAC, a media volume row.
+  Tap the cover for a spectrum graph in the cover's colours.
 - Colours follow the cover: the album page and now playing take their palette from the artwork,
   with a neutral scheme for black-and-white covers (toggle in Settings).
 - Widgets: 1x1 play/pause, 4x1 now playing, 4x2 player, 2x2 turntable with the cover as a record.
-- Settings: theme (Dark, Black, Light, six accents), cover colours, covers per row, top bar
-  position and order (drag or arrows), music folders and rescan, repeat, lock screen.
+- Settings: theme (Dark, Black, Light), accent colour — six presets or any colour from a full
+  spectrum picker, cover colours, covers per row, top bar position and order (drag or arrows),
+  music folders and rescan, repeat, lock screen.
 - Errors show up as popups: unreachable servers, failed loads or downloads, MPD errors,
   unplayable tracks.
 

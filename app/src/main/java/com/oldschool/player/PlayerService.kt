@@ -14,6 +14,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -56,19 +57,17 @@ class PlayerService : Service() {
 
         fun spectrum(): FloatArray = instance?.player?.spectrum() ?: FloatArray(64)
 
-        fun setGain(percent: Int) {
+        fun setVolume(index: Int) {
             val svc = instance ?: return
-            svc.applyGain(percent)
-            svc.remoteVolume?.setCurrentVolume((percent.coerceIn(0, 100) * GAIN_STEPS / 100f).roundToInt().coerceIn(0, GAIN_STEPS))
+            try {
+                val am = svc.audioManager
+                val min = android.os.Build.VERSION.SDK_INT.takeIf { it >= 28 }?.let { am.getStreamMinVolume(AudioManager.STREAM_MUSIC) } ?: 0
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, index.coerceIn(min, max), 0)
+            } catch (e: Exception) {
+            }
+            svc.syncVolume()
         }
-
-        fun adjustGain(direction: Int) {
-            val svc = instance ?: return
-            val step = (PlayerState.gain * GAIN_STEPS / 100f).roundToInt() + direction
-            svc.applyGainStep(step)
-        }
-
-        const val GAIN_STEPS = 25
 
         const val ACTION_PLAY = "com.oldschool.player.PLAY"
         const val ACTION_TOGGLE = "com.oldschool.player.TOGGLE"
@@ -173,14 +172,25 @@ class PlayerService : Service() {
     private var appliedGesture = -1
     private val queueLock = Any()
     private var focusRequest: AudioFocusRequest? = null
-    private var remoteVolume: VolumeProviderCompat? = null
     private var usbReceiver: BroadcastReceiver? = null
-    private var usbGain = false
+    private var lastUsb = false
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (player.isPlaying()) pause()
         }
+    }
+
+    private val volumeChanged = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
+            syncVolume()
+        }
+    }
+
+    private val audioDevices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = onRouteChanged()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = onRouteChanged()
     }
 
     private var ticks = 0
@@ -214,6 +224,7 @@ class PlayerService : Service() {
                 player.seekTo(pos.toInt())
             }
         })
+        session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
         session.isActive = true
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -230,8 +241,10 @@ class PlayerService : Service() {
             volumeSkip?.start()
         }
         registerUsbReceiver()
+        registerVolumeObservers()
         Library.applyFolders(Settings.folders(this))
         player.audioManager = audioManager
+        player.setGain(1f)
         player.diagnostics = Settings.audioDiag(this) || (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         player.setDsp(Settings.dspSettings(this))
         player.nextProvider = { file -> nextForOnMain(file) }
@@ -301,6 +314,14 @@ class PlayerService : Service() {
         } catch (e: Exception) {
         }
         usbReceiver = null
+        try {
+            unregisterReceiver(volumeChanged)
+        } catch (e: Exception) {
+        }
+        try {
+            audioManager.unregisterAudioDeviceCallback(audioDevices)
+        } catch (e: Exception) {
+        }
         volumeSkip?.stop()
         volumeKeys?.detach()
         releaseWakeLock()
@@ -386,6 +407,7 @@ class PlayerService : Service() {
     private fun onStarted(file: AudioFile, rate: Int) {
         PlayerState.rate = rate
         Dac.refresh(this)
+        migrateLegacyGainIfUsb()
         updateVolumeControl()
         val found = playlist.indexOfFirst { it.path == file.path }
         if (found >= 0) index = found
@@ -662,80 +684,90 @@ class PlayerService : Service() {
     }
 
     private fun updateVolumeControl() {
+        val gesture = Settings.volumeGesture(this)
         val usb = usbRouteActive()
-        usbGain = usb
-        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-        if (usb) {
-            if (prefs.getInt("pre_dac_stream_vol", -1) < 0) {
-                prefs.edit().putInt("pre_dac_stream_vol", audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)).apply()
-            }
-            try {
-                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) != max) {
-                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, max, 0)
-                }
-            } catch (e: Exception) {
-            }
-            val gain = prefs.getInt("dac_gain", 100).coerceIn(0, 100)
-            val current = (gain * GAIN_STEPS / 100f).roundToInt().coerceIn(0, GAIN_STEPS)
-            val vp = object : VolumeProviderCompat(
-                VolumeProviderCompat.VOLUME_CONTROL_ABSOLUTE, GAIN_STEPS, current
-            ) {
-                override fun onSetVolumeTo(volume: Int) {
-                    applyGainStep(volume)
-                }
-
-                override fun onAdjustVolume(direction: Int) {
-                    applyGainStep(currentVolume + direction)
-                }
-            }
-            remoteVolume = vp
-            session.setPlaybackToRemote(vp)
-            applyGain(gain)
+        lastUsb = usb
+        appliedGesture = gesture
+        player.setGain(1f)
+        val vk = volumeKeys
+        if (vk != null && gesture == Settings.VOLUME_GESTURE_HOLD && !usb) {
+            vk.syncNow()
+            session.setPlaybackToRemote(vk.provider)
         } else {
-            if (remoteVolume != null) remoteVolume = null
-            player.setGain(1f)
-            PlayerState.gain = 100
-            restoreStreamVolume(prefs)
-            val gesture = Settings.volumeGesture(this)
-            appliedGesture = gesture
-            val vk = volumeKeys
-            if (vk != null && gesture != Settings.VOLUME_GESTURE_OFF) {
-                vk.syncNow()
-                session.setPlaybackToRemote(vk.provider)
-            } else {
-                session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
-            }
+            session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
         }
+        syncVolume()
     }
 
     fun refreshVolumeControl() {
         updateVolumeControl()
     }
 
-    private fun applyGainStep(step: Int) {
-        val v = step.coerceIn(0, GAIN_STEPS)
-        applyGain((v * 100f / GAIN_STEPS).roundToInt())
-        remoteVolume?.setCurrentVolume(v)
-    }
+    fun doubleGestureActive(): Boolean =
+        Settings.volumeGesture(this) == Settings.VOLUME_GESTURE_DOUBLE && !usbRouteActive() && PlayerState.playing
 
-    private fun applyGain(percent: Int) {
-        val p = percent.coerceIn(0, 100)
-        PlayerState.gain = p
-        PlayerState.gainTick++
-        player.setGain(p / 100f)
-        getSharedPreferences("settings", MODE_PRIVATE).edit().putInt("dac_gain", p).apply()
-    }
-
-    private fun restoreStreamVolume(prefs: SharedPreferences) {
-        val saved = prefs.getInt("pre_dac_stream_vol", -1)
-        if (saved < 0) return
+    private fun syncVolume() {
         try {
+            val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) audioManager.getStreamMinVolume(AudioManager.STREAM_MUSIC) else 0
             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, saved.coerceIn(0, max), 0)
+            val idx = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            PlayerState.volumeMin = min
+            PlayerState.volumeMax = max
+            PlayerState.volumeIndex = idx
+            PlayerState.volumeDb = volumeDbFor(min, max, idx)
         } catch (e: Exception) {
         }
-        prefs.edit().putInt("pre_dac_stream_vol", -1).apply()
+    }
+
+    private fun volumeDbFor(min: Int, max: Int, idx: Int): Float {
+        if (idx <= min) return Float.NEGATIVE_INFINITY
+        if (max == min) return 0f
+        if (idx >= max) return 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val t = if (Dac.type != AudioDeviceInfo.TYPE_UNKNOWN) Dac.type else AudioDeviceInfo.TYPE_USB_HEADSET
+                val db = audioManager.getStreamVolumeDb(AudioManager.STREAM_MUSIC, idx, t)
+                if (db.isFinite()) return db
+            } catch (e: Exception) {
+            }
+        }
+        val frac = (idx - min).toDouble() / (max - min).toDouble()
+        return (20.0 * kotlin.math.log10(frac.coerceAtLeast(1e-4))).toFloat()
+    }
+
+    private fun registerVolumeObservers() {
+        val f = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(volumeChanged, f, Context.RECEIVER_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(volumeChanged, f)
+        }
+        try {
+            audioManager.registerAudioDeviceCallback(audioDevices, handler)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun onRouteChanged() {
+        Dac.refresh(this)
+        migrateLegacyGainIfUsb()
+        updateVolumeControl()
+    }
+
+    private fun migrateLegacyGainIfUsb() {
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        if (!prefs.contains("dac_gain") && !prefs.contains("pre_dac_stream_vol")) return
+        if (!usbRouteActive()) return
+        try {
+            val old = prefs.getInt("dac_gain", 100).coerceIn(0, 100)
+            val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) audioManager.getStreamMinVolume(AudioManager.STREAM_MUSIC) else 0
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val idx = min + ((max - min) * old / 100f).roundToInt()
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, idx.coerceIn(min, max), 0)
+        } catch (e: Exception) {
+        }
+        prefs.edit().remove("dac_gain").remove("pre_dac_stream_vol").apply()
     }
 
     private fun registerUsbReceiver() {
@@ -745,8 +777,7 @@ class PlayerService : Service() {
         }
         val r = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                Dac.refresh(this@PlayerService)
-                updateVolumeControl()
+                onRouteChanged()
             }
         }
         usbReceiver = r
@@ -766,11 +797,17 @@ class PlayerService : Service() {
         val t = playlist.getOrNull(index)
         val playing = player.isPlaying()
         PlayerState.update(t, playing, player.positionMs(), t?.duration?.toInt() ?: 0, queue.size)
-        PlayerState.bitPerfect = player.isBitPerfect()
+        val idxNow = try {
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        } catch (e: Exception) {
+            -1
+        }
+        if (idxNow >= 0 && idxNow != PlayerState.volumeIndex) syncVolume()
+        PlayerState.bitPerfect = player.isBitPerfect() && PlayerState.volumeIndex >= PlayerState.volumeMax
         PlayerState.dspActive = player.isDspActive()
         PlayerState.outputType = player.outputType
         PlayerState.outputName = player.outputName
-        if (usbRouteActive() != usbGain || Settings.volumeGesture(this) != appliedGesture) updateVolumeControl()
+        if (usbRouteActive() != lastUsb || Settings.volumeGesture(this) != appliedGesture) updateVolumeControl()
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(

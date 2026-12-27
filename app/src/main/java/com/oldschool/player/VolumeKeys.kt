@@ -8,31 +8,19 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import androidx.media.VolumeProviderCompat
 
 class VolumeKeys(private val ctx: Context, private val am: AudioManager, private val onSkip: (Int) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
     private var pressed = false
     private var pressUp = false
-    private var pressMode = Settings.VOLUME_GESTURE_HOLD
     private var pressHandled = false
     private var swallow = false
-    private var tapPending = false
-    private var tapUp = false
-    private var tapAt = 0L
 
     private val holdTimer = Runnable {
-        if (pressed && pressMode == Settings.VOLUME_GESTURE_HOLD && !pressHandled) {
+        if (pressed && !pressHandled) {
             pressHandled = true
             onSkip(if (pressUp) 1 else -1)
-        }
-    }
-
-    private val tapTimer = Runnable {
-        if (tapPending) {
-            tapPending = false
-            applyStep(tapUp)
         }
     }
 
@@ -73,7 +61,6 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
 
     fun detach() {
         handler.removeCallbacks(holdTimer)
-        handler.removeCallbacks(tapTimer)
         try {
             ctx.unregisterReceiver(mirror)
         } catch (e: Exception) {
@@ -96,7 +83,6 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
     }
 
     private fun down(up: Boolean) {
-        val now = SystemClock.uptimeMillis()
         if (pressed) {
             if (up == pressUp) {
                 repeat(up)
@@ -104,62 +90,20 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
             }
             up()
         }
-        val mode = Settings.volumeGesture(ctx)
-        if (mode == Settings.VOLUME_GESTURE_OFF) {
-            applyStep(up)
-            return
-        }
-        if (mode == Settings.VOLUME_GESTURE_DOUBLE && tapPending && holderPending(up, now)) {
-            handler.removeCallbacks(tapTimer)
-            tapPending = false
-            pressed = true
-            pressUp = up
-            pressMode = mode
-            pressHandled = true
-            swallow = true
-            onSkip(if (up) 1 else -1)
-            return
-        }
-        if (tapPending) {
-            handler.removeCallbacks(tapTimer)
-            tapPending = false
-            applyStep(tapUp)
-        }
         pressed = true
         pressUp = up
-        pressMode = mode
         pressHandled = false
         swallow = false
-        if (mode == Settings.VOLUME_GESTURE_HOLD) {
-            handler.removeCallbacks(holdTimer)
-            handler.postDelayed(holdTimer, HOLD_MS)
-        }
-    }
-
-    private fun holderPending(up: Boolean, now: Long): Boolean {
-        return tapPending && tapUp == up && now - tapAt in MIN_GAP_MS..DOUBLE_WINDOW_MS
+        handler.removeCallbacks(holdTimer)
+        handler.postDelayed(holdTimer, HOLD_MS)
     }
 
     private fun repeat(up: Boolean) {
         if (swallow) return
-        when (pressMode) {
-            Settings.VOLUME_GESTURE_HOLD -> {
-                if (!pressHandled) {
-                    pressHandled = true
-                    handler.removeCallbacks(holdTimer)
-                    onSkip(if (up) 1 else -1)
-                }
-            }
-            Settings.VOLUME_GESTURE_DOUBLE -> {
-                if (tapPending) {
-                    handler.removeCallbacks(tapTimer)
-                    tapPending = false
-                    applyStep(tapUp)
-                }
-                if (!pressHandled) pressHandled = true
-                applyStep(up)
-            }
-            else -> applyStep(up)
+        if (!pressHandled) {
+            pressHandled = true
+            handler.removeCallbacks(holdTimer)
+            onSkip(if (up) 1 else -1)
         }
     }
 
@@ -172,17 +116,7 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
             return
         }
         if (pressHandled) return
-        when (pressMode) {
-            Settings.VOLUME_GESTURE_HOLD -> applyStep(pressUp)
-            Settings.VOLUME_GESTURE_DOUBLE -> {
-                tapPending = true
-                tapUp = pressUp
-                tapAt = SystemClock.uptimeMillis()
-                handler.removeCallbacks(tapTimer)
-                handler.postDelayed(tapTimer, DOUBLE_WINDOW_MS)
-            }
-            else -> applyStep(pressUp)
-        }
+        applyStep(pressUp)
     }
 
     private fun applyStep(up: Boolean) {
@@ -209,8 +143,6 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
     companion object {
         private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         private const val HOLD_MS = 400L
-        private const val DOUBLE_WINDOW_MS = 350L
-        private const val MIN_GAP_MS = 15L
 
         fun remoteEligible(): Boolean {
             if (Build.VERSION.SDK_INT >= 36) return true

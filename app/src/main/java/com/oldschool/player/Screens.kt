@@ -6,7 +6,13 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedVisibility
@@ -953,6 +959,12 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 Settings.setVolumeGesture(context, i)
                 PlayerService.instance?.refreshVolumeControl()
             }
+            Text(
+                "Double-press works while OldSchool is open. Hold works anywhere; in Hold mode Android shows an extra remote volume slider in the volume panel.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+            )
         }
 
         Section("Audio") {
@@ -969,7 +981,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 PlayerService.updateDiag(context)
             }
             Text(
-                "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, with no EQ or resampling. Enabling DSP, software volume changes or rate conversion turn it off.",
+                "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, no EQ or resampling, and media volume at maximum. Below maximum Android attenuates in the mixer; DSP, rate conversion or any attenuation turn it off.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1109,6 +1121,115 @@ private fun AccentRow() {
                     }
                 }
             }
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(Color(Theme.customAccent))
+                    .semantics { contentDescription = "Accent Custom" }
+                    .clickable {
+                        Theme.accent = Theme.CUSTOM
+                        Settings.setAccent(context, Theme.CUSTOM)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (Theme.accent == Theme.CUSTOM) {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = "Selected",
+                        tint = Theme.readableOnColor(Theme.customAccent),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+        if (Theme.accent == Theme.CUSTOM) {
+            ColorPicker(Theme.customAccent) { c ->
+                Theme.customAccent = c
+                Settings.setAccentCustom(context, c)
+            }
+        }
+    }
+}
+
+private fun Modifier.colorTouch(onPick: (Offset, IntSize) -> Unit): Modifier = this.pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        onPick(down.position, size)
+        down.consume()
+        while (true) {
+            val ev = awaitPointerEvent()
+            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+            if (!ch.pressed) break
+            onPick(ch.position, size)
+            ch.consume()
+        }
+    }
+}
+
+@Composable
+private fun ColorPicker(color: Int, onChange: (Int) -> Unit) {
+    val init = remember {
+        val a = FloatArray(3)
+        android.graphics.Color.colorToHSV(color, a)
+        a
+    }
+    var hue by remember { mutableStateOf(init[0]) }
+    var sat by remember { mutableStateOf(init[1]) }
+    var value by remember { mutableStateOf(init[2]) }
+    fun hsvColor(h: Float, s: Float, v: Float): Color =
+        Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
+    fun emit(h: Float, s: Float, v: Float) {
+        onChange(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
+    }
+    Column(Modifier.padding(start = 34.dp, top = 10.dp, end = 14.dp)) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .semantics { contentDescription = "Color area" }
+                .colorTouch { pos, sz ->
+                    sat = (pos.x / sz.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    value = 1f - (pos.y / sz.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    emit(hue, sat, value)
+                }
+        ) {
+            drawRect(Brush.horizontalGradient(listOf(Color.White, hsvColor(hue, 1f, 1f))))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+            val cx = sat * size.width
+            val cy = (1f - value) * size.height
+            drawCircle(Color.Black, radius = 12f, center = Offset(cx, cy), style = Stroke(2f))
+            drawCircle(Color.White, radius = 10f, center = Offset(cx, cy), style = Stroke(3f))
+        }
+        Spacer(Modifier.height(10.dp))
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .semantics { contentDescription = "Color spectrum" }
+                .colorTouch { pos, sz ->
+                    hue = ((pos.x / sz.width.coerceAtLeast(1)) * 360f).coerceIn(0f, 359.9f)
+                    emit(hue, sat.coerceAtLeast(0.05f), value.coerceAtLeast(0.05f))
+                }
+        ) {
+            val rainbow = (0..6).map { hsvColor((it * 60f) % 360f, 1f, 1f) }
+            drawRect(Brush.horizontalGradient(rainbow))
+            val x = hue / 360f * size.width
+            val cy = size.height / 2f
+            drawCircle(Color.Black, radius = 15f, center = Offset(x, cy), style = Stroke(2f))
+            drawCircle(Color.White, radius = 12f, center = Offset(x, cy), style = Stroke(3f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(26.dp).clip(CircleShape).background(Color(color)))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Drag the spectrum and the square",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -1632,6 +1753,38 @@ fun NowPlayingScreen() {
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
+        if (Dac.present) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(R.drawable.ic_volume),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Media volume",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        mediaVolumeDbLabel(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val vMin = PlayerState.volumeMin
+                val vMax = PlayerState.volumeMax.coerceAtLeast(vMin + 1)
+                Slider(
+                    value = PlayerState.volumeIndex.toFloat().coerceIn(vMin.toFloat(), vMax.toFloat()),
+                    onValueChange = { PlayerService.setVolume(it.roundToInt()) },
+                    valueRange = vMin.toFloat()..vMax.toFloat(),
+                    steps = (vMax - vMin - 1).coerceAtLeast(0)
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
         Slider(
@@ -1676,9 +1829,6 @@ fun NowPlayingScreen() {
             }
         }
         Spacer(Modifier.height(6.dp))
-    }
-    if (Dac.present) {
-        GainSlider(Modifier.align(Alignment.CenterEnd).padding(end = 2.dp))
     }
     }
     }
@@ -1771,80 +1921,11 @@ fun trackInfo(t: AudioFile): String {
     return parts.joinToString("  ·  ")
 }
 
-@Composable
-private fun GainSlider(modifier: Modifier = Modifier) {
-    val gain = PlayerState.gain.coerceIn(0, 100)
-    val primary = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val red = Color(0xFFE53935)
-    val frac = gain / 100f
-    var heightPx by remember { mutableStateOf(1) }
-    var visible by remember { mutableStateOf(true) }
-    LaunchedEffect(PlayerState.gainTick) {
-        visible = true
-        delay(2500)
-        visible = false
-    }
-    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
-    Column(
-        Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f))
-            .padding(horizontal = 6.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            "Gain",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "$gain",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = if (gain >= 100) red else MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(6.dp))
-        Box(
-            Modifier
-                .width(36.dp)
-                .height(230.dp)
-                .onSizeChanged { heightPx = it.height.coerceAtLeast(1) }
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures { change, _ ->
-                        change.consume()
-                        setGainFromY(change.position.y, heightPx)
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures { pos -> setGainFromY(pos.y, heightPx) }
-                }
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val trackW = 10.dp.toPx()
-                val x = (w - trackW) / 2f
-                val radius = CornerRadius(trackW / 2f, trackW / 2f)
-                drawRoundRect(trackColor, topLeft = Offset(x, 0f), size = Size(trackW, h), cornerRadius = radius)
-                val fillH = h * frac
-                if (fillH > 0f) {
-                    val fillColor = lerp(primary, red, frac)
-                    drawRoundRect(fillColor, topLeft = Offset(x, h - fillH), size = Size(trackW, fillH), cornerRadius = radius)
-                }
-                val knobY = (h - fillH).coerceIn(0f, h)
-                val knobColor = if (gain >= 100) red else Color.White
-                drawCircle(knobColor, radius = 9.dp.toPx(), center = Offset(w / 2f, knobY))
-            }
-        }
-    }
-    }
-}
-
-private fun setGainFromY(y: Float, heightPx: Int) {
-    val frac = 1f - (y / heightPx.toFloat()).coerceIn(0f, 1f)
-    PlayerService.setGain((frac * 100f).roundToInt())
+private fun mediaVolumeDbLabel(): String {
+    if (PlayerState.volumeIndex <= PlayerState.volumeMin) return "Muted"
+    val db = PlayerState.volumeDb
+    if (!db.isFinite() || db >= -0.05f) return "0 dB"
+    return "%.1f dB".format(db)
 }
 
 @Composable
