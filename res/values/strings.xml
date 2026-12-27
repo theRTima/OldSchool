@@ -58,4 +58,27 @@
     <string name="queued_end">Added to queue</string>
     <string name="clear_queue">Clear queue</string>
     <string name="queue_cleared">Queue cleared</string>
+    <string name="servers">Servers</string>
+    <string name="add_server">Add server</string>
+    <string name="server_name">Name</string>
+    <string name="server_url">Server URL</string>
+    <string name="server_url_hint">http://192.168.1.10:4533</string>
+    <string name="server_url_required">Enter a server URL</string>
+    <string name="server_user">User</string>
+    <string name="server_password">Password</string>
+    <string name="server_test_save">Test &amp; save</string>
+    <string name="cancel">Cancel</string>
+    <string name="connecting">Connecting…</string>
+    <string name="server_failed">Can\'t reach the server: %1$s</string>
+    <string name="remove_server">Remove server</string>
+    <string name="remove_server_confirm">Remove this server?</string>
+    <string name="remove">Remove</string>
+    <string name="server_removed">Server removed</string>
+    <string name="no_servers">No servers yet</string>
+    <string name="loading">Loading…</string>
+    <string name="load_failed">Couldn\'t load: %1$s</string>
+    <string name="no_albums">No albums</string>
+    <string name="no_tracks">No tracks</string>
+    <string name="refresh">Refresh</string>
+    <string name="server_not_found">Server not found</string>
 </resources>

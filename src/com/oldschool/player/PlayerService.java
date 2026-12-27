@@ -18,6 +18,7 @@ import android.os.PowerManager;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,6 +39,7 @@ public class PlayerService extends Service {
     public static final String EXTRA_QUERY = "query";
     public static final String EXTRA_PATH = "path";
     public static final String EXTRA_NEXT = "next";
+    public static final String EXTRA_TRACKS = "tracks";
 
     private static final int NOTIF_ID = 1;
 
@@ -146,7 +148,10 @@ public class PlayerService extends Service {
             if (ACTION_PLAY.equals(a)) {
                 String albumPath = intent.getStringExtra(EXTRA_ALBUM);
                 String query = intent.getStringExtra(EXTRA_QUERY);
-                if (albumPath != null) {
+                if (intent.hasExtra(EXTRA_TRACKS)) {
+                    java.io.Serializable extra = intent.getSerializableExtra(EXTRA_TRACKS);
+                    if (extra instanceof ArrayList) playTracks(castTracks(extra), intent.getIntExtra(EXTRA_INDEX, 0));
+                } else if (albumPath != null) {
                     playAlbum(albumPath, intent.getIntExtra(EXTRA_INDEX, 0));
                 } else if (query != null) {
                     playSearch(query, intent.getIntExtra(EXTRA_INDEX, 0));
@@ -274,6 +279,22 @@ public class PlayerService extends Service {
         playAt(arrange(index));
     }
 
+    @SuppressWarnings("unchecked")
+    private static ArrayList<Track> castTracks(java.io.Serializable s) {
+        return (ArrayList<Track>) s;
+    }
+
+    public void playTracks(ArrayList<Track> tracks, int index) {
+        if (tracks == null || tracks.isEmpty()) return;
+        srcAlbum = null;
+        srcAll = false;
+        srcQuery = null;
+        Settings.clearSession(this);
+        playlist.clear();
+        playlist.addAll(tracks);
+        playAt(arrange(index));
+    }
+
     public void playSearch(final String query, final int index) {
         ArrayList<Track> lib = MusicLibrary.cached();
         if (lib == null) {
@@ -383,7 +404,7 @@ public class PlayerService extends Service {
 
     private void saveSession() {
         Track t = getTrack();
-        if (t == null) return;
+        if (t == null || t.isRemote()) return;
         Settings.saveSession(this, srcAlbum, srcAll, srcQuery, index, t.path, getPosition());
     }
 
@@ -421,13 +442,32 @@ public class PlayerService extends Service {
         if (idx < 0) idx = 0;
         if (idx >= playlist.size()) idx = 0;
         index = idx;
+        final Track track = playlist.get(idx);
+        String source = track.path;
+        if (track.isRemote()) {
+            Server srv = Servers.find(this, track.server);
+            if (srv == null) {
+                Log.w(TAG, "missing server for remote track " + track.remoteId);
+                Toast.makeText(this, R.string.server_not_found, Toast.LENGTH_SHORT).show();
+                errorCount++;
+                if (errorCount >= playlist.size()) {
+                    errorCount = 0;
+                    pause();
+                } else {
+                    next();
+                }
+                return;
+            }
+            source = new SubsonicClient(srv).streamUrl(track.remoteId, track.suffix);
+            Log.i(TAG, "play remote " + (srv.name.length() > 0 ? srv.name : srv.url) + " " + track.remoteId);
+        }
         releasePlayer();
         player = new MediaPlayer();
         player.setAudioStreamType(AudioManager.STREAM_MUSIC);
         player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
         try {
-            Log.i(TAG, "play " + playlist.get(idx).path);
-            player.setDataSource(playlist.get(idx).path);
+            if (!track.isRemote()) Log.i(TAG, "play " + track.path);
+            player.setDataSource(source);
             player.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
                 public void onPrepared(MediaPlayer mp) {
                     prepared = true;
@@ -483,7 +523,7 @@ public class PlayerService extends Service {
             });
             player.prepareAsync();
         } catch (Exception e) {
-            Log.w(TAG, "cannot play " + playlist.get(idx).path, e);
+            Log.w(TAG, "cannot play " + (track.isRemote() ? "remote " + track.remoteId : track.path), e);
             next();
         }
     }

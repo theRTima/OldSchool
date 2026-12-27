@@ -17,6 +17,7 @@ public abstract class PlayerActivity extends Activity {
     private static final int MENU_NOW_PLAYING = 100;
     private static final int MENU_SETTINGS = 101;
     private static final int MENU_CLEAR_QUEUE = 102;
+    private static final int MENU_SERVERS = 103;
     private static final int CTX_PLAY_NEXT = 200;
     private static final int CTX_QUEUE = 201;
 
@@ -29,10 +30,11 @@ public abstract class PlayerActivity extends Activity {
         menu.add(0, MENU_NOW_PLAYING, 0, getString(R.string.menu_now_playing));
         if (!(this instanceof SettingsActivity)) {
             menu.add(0, MENU_SETTINGS, 1, getString(R.string.settings));
+            menu.add(0, MENU_SERVERS, 2, getString(R.string.servers));
         }
         PlayerService s = PlayerService.get();
         if (s != null && s.queueSize() > 0) {
-            menu.add(0, MENU_CLEAR_QUEUE, 2, getString(R.string.clear_queue));
+            menu.add(0, MENU_CLEAR_QUEUE, 3, getString(R.string.clear_queue));
         }
         return true;
     }
@@ -45,6 +47,10 @@ public abstract class PlayerActivity extends Activity {
         }
         if (item.getItemId() == MENU_SETTINGS) {
             startActivity(new Intent(this, SettingsActivity.class));
+            return true;
+        }
+        if (item.getItemId() == MENU_SERVERS) {
+            startActivity(new Intent(this, ServersActivity.class));
             return true;
         }
         if (item.getItemId() == MENU_CLEAR_QUEUE) {

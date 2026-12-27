@@ -25,6 +25,7 @@ public class MainActivity extends PlayerActivity {
     private static final int MENU_SETTINGS = 3;
     private static final int MENU_TRACKS = 4;
     private static final int MENU_SEARCH = 5;
+    private static final int MENU_SERVERS = 6;
 
     private final ArrayList<Album> albums = new ArrayList<Album>();
     private final Handler handler = new Handler();
@@ -79,8 +80,9 @@ public class MainActivity extends PlayerActivity {
         menu.add(0, MENU_VIEW, 0, getString(Settings.view(this) == Settings.VIEW_GRID ? R.string.menu_list_view : R.string.menu_grid_view));
         menu.add(0, MENU_TRACKS, 1, getString(R.string.menu_all_tracks));
         menu.add(0, MENU_SEARCH, 2, getString(R.string.menu_search));
-        menu.add(0, MENU_NOW_PLAYING, 3, getString(R.string.menu_now_playing));
-        menu.add(0, MENU_SETTINGS, 3, getString(R.string.settings));
+        menu.add(0, MENU_SERVERS, 3, getString(R.string.servers));
+        menu.add(0, MENU_NOW_PLAYING, 4, getString(R.string.menu_now_playing));
+        menu.add(0, MENU_SETTINGS, 5, getString(R.string.settings));
         return true;
     }
 
@@ -97,6 +99,10 @@ public class MainActivity extends PlayerActivity {
         }
         if (item.getItemId() == MENU_SEARCH) {
             startActivity(new Intent(this, SearchActivity.class));
+            return true;
+        }
+        if (item.getItemId() == MENU_SERVERS) {
+            startActivity(new Intent(this, ServersActivity.class));
             return true;
         }
         if (item.getItemId() == MENU_NOW_PLAYING) {
