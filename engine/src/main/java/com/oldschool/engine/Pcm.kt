@@ -8,6 +8,19 @@ object Pcm {
 
     private const val SURROUND = 0.70710677f
 
+    class TpdfDither(seed: Long = 0x2545F4914F6CDD1DL) {
+        private var s: Long = if (seed == 0L) 0x2545F4914F6CDD1DL else seed
+
+        private fun uniform(): Double {
+            s = s xor (s shl 13)
+            s = s xor (s ushr 7)
+            s = s xor (s shl 17)
+            return (s ushr 11).toDouble() / 9007199254740992.0
+        }
+
+        fun next(): Double = uniform() - uniform()
+    }
+
     fun bytesPerSample(encoding: Int): Int {
         return when (encoding) {
             AudioFormat.ENCODING_PCM_8BIT -> 1
@@ -41,12 +54,30 @@ object Pcm {
     }
 
     fun fromFloat(src: FloatArray, srcOffset: Int, dst: ByteArray, dstOffset: Int, encoding: Int, samples: Int) {
+        fromFloat(src, srcOffset, dst, dstOffset, encoding, samples, null)
+    }
+
+    fun fromFloat(
+        src: FloatArray,
+        srcOffset: Int,
+        dst: ByteArray,
+        dstOffset: Int,
+        encoding: Int,
+        samples: Int,
+        dither: TpdfDither?
+    ) {
         if (samples <= 0) return
         when (normalize(encoding)) {
             AudioFormat.ENCODING_PCM_8BIT -> fromFloat8(src, srcOffset, dst, dstOffset, samples)
-            AudioFormat.ENCODING_PCM_16BIT -> fromFloat16(src, srcOffset, dst, dstOffset, samples)
-            AudioFormat.ENCODING_PCM_24BIT_PACKED -> fromFloat24(src, srcOffset, dst, dstOffset, samples)
-            AudioFormat.ENCODING_PCM_32BIT -> fromFloat32(src, srcOffset, dst, dstOffset, samples)
+            AudioFormat.ENCODING_PCM_16BIT ->
+                if (dither != null) fromFloat16D(src, srcOffset, dst, dstOffset, samples, dither)
+                else fromFloat16(src, srcOffset, dst, dstOffset, samples)
+            AudioFormat.ENCODING_PCM_24BIT_PACKED ->
+                if (dither != null) fromFloat24D(src, srcOffset, dst, dstOffset, samples, dither)
+                else fromFloat24(src, srcOffset, dst, dstOffset, samples)
+            AudioFormat.ENCODING_PCM_32BIT ->
+                if (dither != null) fromFloat32D(src, srcOffset, dst, dstOffset, samples, dither)
+                else fromFloat32(src, srcOffset, dst, dstOffset, samples)
             AudioFormat.ENCODING_PCM_FLOAT -> fromFloatNative(src, srcOffset, dst, dstOffset, samples)
             else -> {}
         }
@@ -253,6 +284,42 @@ object Pcm {
         while (i < samples) {
             val v = clampUnit(src[srcOffset + i])
             val scaled = roundHalfAway(v * 2147483648.0)
+            val q = scaled.toLong().coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+            writeIntLE(dst, dstOffset + i * 4, q)
+            i++
+        }
+    }
+
+    private fun fromFloat16D(src: FloatArray, srcOffset: Int, dst: ByteArray, dstOffset: Int, samples: Int, d: TpdfDither) {
+        var i = 0
+        while (i < samples) {
+            val v = clampUnit(src[srcOffset + i])
+            val q = roundHalfAway(v * 32768.0 + d.next()).toInt().coerceIn(-32768, 32767)
+            val p = dstOffset + i * 2
+            dst[p] = (q and 0xFF).toByte()
+            dst[p + 1] = ((q shr 8) and 0xFF).toByte()
+            i++
+        }
+    }
+
+    private fun fromFloat24D(src: FloatArray, srcOffset: Int, dst: ByteArray, dstOffset: Int, samples: Int, d: TpdfDither) {
+        var i = 0
+        while (i < samples) {
+            val v = clampUnit(src[srcOffset + i])
+            val q = roundHalfAway(v * 8388608.0 + d.next()).toInt().coerceIn(-8388608, 8388607)
+            val p = dstOffset + i * 3
+            dst[p] = (q and 0xFF).toByte()
+            dst[p + 1] = ((q shr 8) and 0xFF).toByte()
+            dst[p + 2] = ((q shr 16) and 0xFF).toByte()
+            i++
+        }
+    }
+
+    private fun fromFloat32D(src: FloatArray, srcOffset: Int, dst: ByteArray, dstOffset: Int, samples: Int, d: TpdfDither) {
+        var i = 0
+        while (i < samples) {
+            val v = clampUnit(src[srcOffset + i])
+            val scaled = roundHalfAway(v * 2147483648.0 + d.next())
             val q = scaled.toLong().coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
             writeIntLE(dst, dstOffset + i * 4, q)
             i++

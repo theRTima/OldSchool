@@ -616,4 +616,62 @@ class DspTest {
         b.process(second, 1024, 2)
         assertArrayEquals(whole, first + second, 1e-6f)
     }
+
+    @Test
+    fun replayGainAppliesEvenWhenDspMasterIsOff() {
+        val dsp = Dsp(44100, DspSettings(enabled = false, replayGainDb = -6.0206))
+        assertTrue(dsp.isActive(2))
+        assertTrue(dsp.isActive(1))
+        val buf = floatArrayOf(1f, 1f, -1f, -1f)
+        dsp.process(buf, 2, 2)
+        assertEquals(0.5f, buf[0], 1e-3f)
+        assertEquals(0.5f, buf[1], 1e-3f)
+        assertEquals(-0.5f, buf[2], 1e-3f)
+        assertEquals(-0.5f, buf[3], 1e-3f)
+    }
+
+    @Test
+    fun playerWithoutReplayGainStaysInactive() {
+        val dsp = Dsp(44100, DspSettings(enabled = false, replayGainDb = 0.0))
+        assertFalse(dsp.isActive(2))
+        val buf = floatArrayOf(1f, 1f)
+        dsp.process(buf, 1, 2)
+        assertEquals(1f, buf[0], 0f)
+    }
+
+    @Test
+    fun replayGainCombinesWithEqPreamp() {
+        val dsp = Dsp(44100, DspSettings(enabled = true, preampDb = -6.0206, replayGainDb = -6.0206))
+        assertTrue(dsp.isActive(2))
+        val buf = floatArrayOf(1f, 1f)
+        dsp.process(buf, 1, 2)
+        assertEquals(0.25f, buf[0], 1e-3f)
+    }
+
+    @Test
+    fun crossfeedForcesStereoPathAndLeaksIntoOtherChannel() {
+        val cf = CrossfeedSettings(enabled = true, preset = CrossfeedPreset.MEDIUM)
+        val dsp = Dsp(44100, DspSettings(enabled = false, crossfeed = cf))
+        assertTrue(dsp.isActive(2))
+        assertFalse(dsp.isActive(1))
+        val n = 4410
+        val buf = FloatArray(n * 2) { i -> if (i % 2 == 0) 0.5f else 0f }
+        dsp.process(buf, n, 2)
+        val lastR = buf[(n - 1) * 2 + 1]
+        assertTrue("expected positive leakage into right channel", lastR > 0.01f)
+        assertTrue("leakage must stay small", lastR < 0.3f)
+    }
+
+    @Test
+    fun crossfeedToggleResetsOnReset() {
+        val cf = CrossfeedSettings(enabled = true, preset = CrossfeedPreset.HIGH)
+        val dsp = Dsp(48000, DspSettings(crossfeed = cf))
+        val n = 512
+        val buf = FloatArray(n * 2) { i -> if (i % 2 == 0) 0.8f else 0f }
+        dsp.process(buf, n, 2)
+        dsp.reset()
+        val zero = FloatArray(64)
+        dsp.process(zero, 32, 2)
+        for (v in zero) assertEquals(0f, v, 0f)
+    }
 }

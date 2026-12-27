@@ -21,7 +21,9 @@ data class DspSettings(
     val preampDb: Double = 0.0,
     val bands: List<EqBand> = emptyList(),
     val balance: Double = 0.0,
-    val mono: Boolean = false
+    val mono: Boolean = false,
+    val replayGainDb: Double = 0.0,
+    val crossfeed: CrossfeedSettings = CrossfeedSettings()
 )
 
 class Biquad(val type: BandType, sampleRate: Double, val freq: Double, val q: Double, val gainDb: Double) {
@@ -164,12 +166,16 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
         val left: Array<Biquad>,
         val right: Array<Biquad>,
         val preamp: Float,
+        val gain: Float,
         val leftGain: Float,
         val rightGain: Float,
         val mono: Boolean,
+        val cfOn: Boolean,
         val stereoOn: Boolean,
         val monoOn: Boolean
     )
+
+    private val crossfeed = Crossfeed()
 
     var sampleRate: Int = sampleRate
         set(value) {
@@ -185,10 +191,12 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
     fun isActive(channels: Int): Boolean = if (channels > 1) snap.stereoOn else snap.monoOn
 
     @Volatile
-    private var snap = Snap(emptyArray<Biquad>(), emptyArray<Biquad>(), 1f, 1f, 1f, false, false, false)
+    private var snap = Snap(emptyArray<Biquad>(), emptyArray<Biquad>(), 1f, 1f, 1f, 1f, false, false, false, false)
 
     private var current: DspSettings? = null
     private var bandSpec: List<EqBand> = emptyList()
+    private var chainsLeft: Array<Biquad> = emptyArray()
+    private var chainsRight: Array<Biquad> = emptyArray()
     private var lastChannels: Int = 0
 
     init {
@@ -206,16 +214,13 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
         val lg = if (bal > 0.0) (1.0 - bal).toFloat() else 1f
         val rg = if (bal < 0.0) (1.0 + bal).toFloat() else 1f
         val mono = s.mono
-        val left: Array<Biquad>
-        val right: Array<Biquad>
         if (bands != bandSpec) {
             bandSpec = bands
-            left = buildChain(bands)
-            right = buildChain(bands)
-        } else {
-            left = prev.left
-            right = prev.right
+            chainsLeft = buildChain(bands)
+            chainsRight = buildChain(bands)
         }
+        val left = chainsLeft
+        val right = chainsRight
         var bandsOn = false
         for (band in bandSpec) {
             if (band.gainDb.isFinite()) {
@@ -229,16 +234,34 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
                 }
             }
         }
-        val core = preamp != 1f || bandsOn
-        val stereo = lg != 1f || rg != 1f || mono
-        val stereoOn = s.enabled && (core || stereo)
-        val monoOn = s.enabled && core
-        if (!s.enabled || !stereoOn) {
+        val eqPreamp = if (s.enabled) preamp else 1f
+        val eqLg = if (s.enabled) lg else 1f
+        val eqRg = if (s.enabled) rg else 1f
+        val eqMono = s.enabled && mono
+        val core = s.enabled && (preamp != 1f || bandsOn)
+        val stereoBal = s.enabled && (lg != 1f || rg != 1f || mono)
+        val eqActive = core || stereoBal
+        val gain = computeGain(s.replayGainDb)
+        val rgOn = gain != 1f
+        val cfOn = s.crossfeed.enabled
+        val stereoOn = eqActive || rgOn || cfOn
+        val monoOn = core || rgOn
+        crossfeed.configure(s.crossfeed.preset, sampleRate)
+        if (!s.enabled || !eqActive) {
             lastChannels = 0
-            snap = Snap(buildChain(bandSpec), buildChain(bandSpec), preamp, lg, rg, mono, stereoOn, monoOn)
+            snap = Snap(emptyArray<Biquad>(), emptyArray<Biquad>(), 1f, gain, 1f, 1f, false, cfOn, stereoOn, monoOn)
             return
         }
-        snap = Snap(left, right, preamp, lg, rg, mono, stereoOn, monoOn)
+        snap = Snap(left, right, eqPreamp, gain, eqLg, eqRg, eqMono, cfOn, stereoOn, monoOn)
+    }
+
+    private fun computeGain(db: Double): Float {
+        if (!db.isFinite()) return 1f
+        val d = db.coerceIn(-24.0, 12.0)
+        if (d == 0.0) return 1f
+        val g = 10.0.pow(d / 20.0)
+        if (!g.isFinite()) return 1f
+        return g.coerceIn(0.001, 4.0).toFloat()
     }
 
     fun process(buf: FloatArray, frames: Int, channels: Int) {
@@ -256,7 +279,7 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
         val useRight = channels > 1
         val doBalance = useRight && (sn.leftGain != 1f || sn.rightGain != 1f)
         val useMono = useRight && sn.mono
-        val pg = sn.preamp
+        val pg = sn.preamp * sn.gain
         val lg = sn.leftGain
         val rg = sn.rightGain
         val el = sn.left
@@ -297,12 +320,16 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
             }
             i++
         }
+        if (useRight && sn.cfOn) {
+            crossfeed.process(buf, limit, 2)
+        }
     }
 
     fun reset() {
         val sn = snap
         resetArrays(sn.left)
         resetArrays(sn.right)
+        crossfeed.reset()
         lastChannels = 0
     }
 
@@ -315,8 +342,11 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
     }
 
     private fun rebuild() {
-        val prev = snap
-        snap = Snap(buildChain(bandSpec), buildChain(bandSpec), prev.preamp, prev.leftGain, prev.rightGain, prev.mono, prev.stereoOn, prev.monoOn)
+        val cur = current ?: return
+        chainsLeft = buildChain(bandSpec)
+        chainsRight = buildChain(bandSpec)
+        current = null
+        setSettings(cur)
         lastChannels = 0
     }
 

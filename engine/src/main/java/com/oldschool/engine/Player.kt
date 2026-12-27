@@ -66,6 +66,24 @@ class Player {
     @Volatile
     var diagnostics = false
 
+    @Volatile
+    private var replayGainConfig = ReplayGainConfig()
+
+    fun setReplayGain(cfg: ReplayGainConfig) {
+        replayGainConfig = cfg
+    }
+
+    @Volatile
+    private var outputBits = 1
+
+    @Volatile
+    private var ditherEnabled = true
+
+    fun setOutputFormat(bits: Int, ditherOn: Boolean) {
+        outputBits = bits
+        ditherEnabled = ditherOn
+    }
+
     private val bands = FloatArray(Spectrum.BANDS)
 
     fun spectrum(): FloatArray = bands
@@ -228,6 +246,14 @@ class Player {
         }
     }
 
+    private fun chooseEncoding(bits: Int): Int {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            if (bits == 2) return AudioFormat.ENCODING_PCM_24BIT_PACKED
+            if (bits == 3) return AudioFormat.ENCODING_PCM_32BIT
+        }
+        return AudioFormat.ENCODING_PCM_16BIT
+    }
+
     private fun runTrack(first: AudioFile, myId: Int) {
         var current = first
         var dec: Decoder? = null
@@ -260,8 +286,23 @@ class Player {
             }
             val outChannels = if (firstDecoder.channels == 1) 1 else 2
             sampleRate = firstDecoder.sampleRate
-            val outFormat = StreamFormat(firstDecoder.sampleRate, outChannels, AudioFormat.ENCODING_PCM_16BIT)
-            val rend = Renderer(outFormat, dspSettings)
+            val outEncoding = chooseEncoding(outputBits)
+            val outFormat = StreamFormat(firstDecoder.sampleRate, outChannels, outEncoding)
+            var tags: RgTags? = if (current.isRemote) null else ReplayGain.read(current.path)
+            var dspBase = dspSettings
+            var rgCfg = replayGainConfig
+            var trackDsp = dspBase.copy(replayGainDb = ReplayGain.gainDb(tags, rgCfg))
+            val rend = Renderer(outFormat, trackDsp)
+            rend.ditherEnabled = ditherEnabled
+            fun refreshTrackDsp() {
+                val base = dspSettings
+                val cfg = replayGainConfig
+                if (base != dspBase || cfg != rgCfg) {
+                    dspBase = base
+                    rgCfg = cfg
+                    trackDsp = base.copy(replayGainDb = ReplayGain.gainDb(tags, cfg))
+                }
+            }
             val sliceMax = maxOf(rend.frameBytes, (WRITE_SLICE / rend.frameBytes) * rend.frameBytes)
             val created = AudioTrackSink.create(outFormat.sampleRate, outFormat.channels, outFormat.encoding)
             s = created
@@ -302,6 +343,7 @@ class Player {
                 android.util.Log.i(
                     "OSAudio",
                     "t=" + "%.0f".format(audioSec()) + "s rate=" + outFormat.sampleRate + " ch=" + outFormat.channels +
+                        " enc=" + outFormat.encoding +
                         " path=" + (if (rend.nativePath) "raw" else "conv") + " dsp=" + rend.dspActive +
                         " underruns=" + ur + "(+" + (if (first) 0 else ur - lastUnderruns) + ")" +
                         " buf=" + created.bufferFrames() + "(" + "%.0f".format(created.bufferFrames() * 1000.0 / outFormat.sampleRate) + "ms)" +
@@ -335,6 +377,7 @@ class Player {
                 android.util.Log.i(
                     "OSAudio",
                     "start rate=" + outFormat.sampleRate + " ch=" + outFormat.channels +
+                        " enc=" + outFormat.encoding +
                         " buf=" + created.bufferFrames() + "(" + "%.0f".format(created.bufferFrames() * 1000.0 / outFormat.sampleRate) + "ms)" +
                         " perf=" + created.performanceMode() + " nice=" + android.os.Process.getThreadPriority(android.os.Process.myTid())
                 )
@@ -417,7 +460,8 @@ class Player {
                     while (!playing && !cancelled() && seekRequest.get() < 0) Thread.sleep(20)
                     if (cancelled()) break
                     if (seekRequest.get() >= 0) continue
-                    rend.dspSettings = dspSettings
+                    refreshTrackDsp()
+                    rend.dspSettings = trackDsp
                     rend.refreshActive()
                     rend.endTrack()
                     flushPending()
@@ -456,6 +500,11 @@ class Player {
                     dec = nextDecoder
                     current = next
                     basePosMs = 0
+                    tags = if (next.isRemote) null else ReplayGain.read(next.path)
+                    dspBase = dspSettings
+                    rgCfg = replayGainConfig
+                    trackDsp = dspBase.copy(replayGainDb = ReplayGain.gainDb(tags, rgCfg))
+                    rend.dspSettings = trackDsp
                     rend.beginTrack()
                     trackNative = false
                     dspActiveFlag = false
@@ -469,7 +518,8 @@ class Player {
                 var off = 0
                 while (off < n && !cancelled() && seekRequest.get() < 0) {
                     val step = minOf(n - off, INPUT_SLICE)
-                    rend.dspSettings = dspSettings
+                    refreshTrackDsp()
+                    rend.dspSettings = trackDsp
                     rend.refreshActive()
                     dspActiveFlag = rend.dspActive
                     val tr = System.nanoTime()

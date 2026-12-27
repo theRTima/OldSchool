@@ -14,6 +14,11 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
     var nativePath: Boolean = false
         private set
 
+    @Volatile
+    var ditherEnabled: Boolean = false
+
+    private val dither = Pcm.TpdfDither()
+
     init {
         require(format.sampleRate > 0) { "sample rate must be positive" }
         require(format.channels == 1 || format.channels == 2) { "channels must be 1 or 2" }
@@ -172,7 +177,7 @@ class Renderer(val format: StreamFormat, initialDsp: DspSettings = DspSettings()
         if (active) chain.process(data, frames, format.channels)
         val bytes = total * Pcm.bytesPerSample(format.encoding)
         if (byteOut.size < bytes) byteOut = ByteArray(bytes)
-        Pcm.fromFloat(data, 0, byteOut, 0, format.encoding, total)
+        Pcm.fromFloat(data, 0, byteOut, 0, format.encoding, total, if (ditherEnabled) dither else null)
         append(byteOut, 0, bytes)
     }
 

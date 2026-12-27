@@ -7,8 +7,12 @@ import androidx.compose.runtime.setValue
 import com.oldschool.engine.AutoEq
 import com.oldschool.engine.AutoEqProfile
 import com.oldschool.engine.BandType
+import com.oldschool.engine.CrossfeedPreset
+import com.oldschool.engine.CrossfeedSettings
 import com.oldschool.engine.DspSettings
 import com.oldschool.engine.EqBand
+import com.oldschool.engine.ReplayGainConfig
+import com.oldschool.engine.ReplayGainMode
 
 data class AutoEqSaved(val name: String, val text: String)
 
@@ -93,6 +97,11 @@ object Settings {
 
     fun audioDiag(c: Context) = prefs(c).getBoolean("audio_diag", false)
     fun setAudioDiag(c: Context, on: Boolean) = prefs(c).edit().putBoolean("audio_diag", on).apply()
+
+    fun outputBits(c: Context) = prefs(c).getInt("output_bits", 1).coerceIn(0, 3)
+    fun setOutputBits(c: Context, v: Int) = prefs(c).edit().putInt("output_bits", v.coerceIn(0, 3)).apply()
+    fun dither(c: Context) = prefs(c).getBoolean("dither", true)
+    fun setDither(c: Context, on: Boolean) = prefs(c).edit().putBoolean("dither", on).apply()
 
     fun repeat(c: Context) = prefs(c).getInt("repeat", REPEAT_ALL)
     fun setRepeat(c: Context, mode: Int) = prefs(c).edit().putInt("repeat", mode).apply()
@@ -275,7 +284,51 @@ object Settings {
             preampDb = preampDb,
             bands = bands,
             balance = dspBalance(c),
-            mono = dspMono(c)
+            mono = dspMono(c),
+            crossfeed = CrossfeedSettings(crossfeedEnabled(c), crossfeedPreset(c))
         )
+    }
+
+    fun rgMode(c: Context): ReplayGainMode {
+        return when (prefs(c).getString("rg_mode", "off") ?: "off") {
+            "auto" -> ReplayGainMode.AUTO
+            "track" -> ReplayGainMode.TRACK
+            "album" -> ReplayGainMode.ALBUM
+            else -> ReplayGainMode.OFF
+        }
+    }
+
+    fun setRgMode(c: Context, m: ReplayGainMode) {
+        val s = when (m) {
+            ReplayGainMode.AUTO -> "auto"
+            ReplayGainMode.TRACK -> "track"
+            ReplayGainMode.ALBUM -> "album"
+            else -> "off"
+        }
+        prefs(c).edit().putString("rg_mode", s).apply()
+    }
+
+    fun rgPreventClipping(c: Context) = prefs(c).getBoolean("rg_clip", true)
+    fun setRgPreventClipping(c: Context, on: Boolean) = prefs(c).edit().putBoolean("rg_clip", on).apply()
+    fun rgConfig(c: Context) = ReplayGainConfig(rgMode(c), rgPreventClipping(c))
+
+    fun crossfeedEnabled(c: Context) = prefs(c).getBoolean("cf_enabled", false)
+    fun setCrossfeedEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean("cf_enabled", on).apply()
+
+    fun crossfeedPreset(c: Context): CrossfeedPreset {
+        return when (prefs(c).getInt("cf_preset", 1)) {
+            0 -> CrossfeedPreset.LOW
+            2 -> CrossfeedPreset.HIGH
+            else -> CrossfeedPreset.MEDIUM
+        }
+    }
+
+    fun setCrossfeedPreset(c: Context, p: CrossfeedPreset) {
+        val i = when (p) {
+            CrossfeedPreset.LOW -> 0
+            CrossfeedPreset.MEDIUM -> 1
+            CrossfeedPreset.HIGH -> 2
+        }
+        prefs(c).edit().putInt("cf_preset", i).apply()
     }
 }

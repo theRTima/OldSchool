@@ -41,10 +41,17 @@ untouched unless you ask for otherwise. The player for the old Android 2.3.6 pho
   the in-app slider are always in sync; Android remembers the level per output type across unplug
   and replug. Below maximum Android attenuates in the mixer (no true DAC hardware volume yet — a
   direct USB driver is planned).
+- ReplayGain: uses track or album ReplayGain tags in FLAC, Ogg Vorbis, Opus, MP3, M4A, WAV and
+  DSF files (Opus R128 tags included), with optional clipping protection. Only tracks that carry
+  tags are changed.
+- Crossfeed for headphones: three amounts (Low, Medium, High) of BS2B-style channel blending for
+  a more speaker-like stereo image.
+- Output depth: 16-bit by default; 24-bit or 32-bit packed output with TPDF dither on Android
+  12+ for the DSP/resampled path. Changes apply from the next track.
 - Bit-perfect indicator: lights up when the track reaches the output untouched — native 16-bit
   PCM at the file's own sample rate and channels, no EQ or resampling, and media volume at
-  maximum. Below maximum Android attenuates in the mixer; DSP, rate conversion or any attenuation
-  turn it off.
+  maximum. Below maximum Android attenuates in the mixer; DSP, ReplayGain, crossfeed, rate
+  conversion, 24/32-bit output or any attenuation turn it off.
 - DSD: DSF (DSD64) files decode in the app, from local files and server streams.
 
 ## Interface
@@ -144,6 +151,6 @@ Pushing a `v*` tag creates a normal release with the same APK attached.
 
 ## Next
 
-- ReplayGain and crossfeed in the DSP chain.
-- 24/32-bit output with dither, and a direct USB Audio Class driver.
+- Direct USB Audio Class output (exclusive USB DAC access, hardware volume). UAC1/UAC2
+  descriptor parsing is in place; isochronous streaming and the native layer are next.
 - DFF (DSDIFF) alongside DSF, more formats (APE, WavPack, AIFF) and CUE sheets.

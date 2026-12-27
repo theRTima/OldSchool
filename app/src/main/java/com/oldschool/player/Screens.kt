@@ -91,7 +91,9 @@ import com.oldschool.engine.AutoEq
 import com.oldschool.engine.AutoEqEntry
 import com.oldschool.engine.AutoEqProfile
 import com.oldschool.engine.BandType
+import com.oldschool.engine.CrossfeedPreset
 import com.oldschool.engine.EqBand
+import com.oldschool.engine.ReplayGainMode
 import com.oldschool.engine.Library
 import java.io.File
 import java.net.HttpURLConnection
@@ -794,6 +796,8 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
     var repeat by remember { mutableStateOf(Settings.repeat(context)) }
     var volGesture by remember { mutableStateOf(Settings.volumeGesture(context)) }
     var audioDiag by remember { mutableStateOf(Settings.audioDiag(context)) }
+    var outBits by remember { mutableStateOf(Settings.outputBits(context)) }
+    var dither by remember { mutableStateOf(Settings.dither(context)) }
     var keepAlive by remember { mutableStateOf(Settings.keepAlive(context)) }
     var folders by remember { mutableStateOf(Settings.folders(context)) }
     var bar by remember { mutableStateOf(Settings.topBar(context)) }
@@ -975,6 +979,27 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 keepAlive = it
                 Settings.setKeepAlive(context, it)
             }
+            ChoiceRow(
+                R.drawable.ic_tune,
+                "Output bit depth",
+                listOf("Auto", "16-bit", "24-bit", "32-bit"),
+                outBits
+            ) { i ->
+                outBits = i
+                Settings.setOutputBits(context, i)
+                PlayerService.updateDsp(context)
+            }
+            ToggleRow(R.drawable.ic_tune, "Dither", dither) {
+                dither = it
+                Settings.setDither(context, it)
+                PlayerService.updateDsp(context)
+            }
+            Text(
+                "Bit depth applies from the next track. 24-bit and 32-bit output need Android 12+ and use the DSP pipeline (bit-perfect turns off); dither shapes the rounding noise on 16/24/32-bit output.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 34.dp, top = 2.dp, end = 14.dp, bottom = 4.dp)
+            )
             ToggleRow(R.drawable.ic_tune, "Playback diagnostics (logcat OSAudio)", audioDiag) {
                 audioDiag = it
                 Settings.setAudioDiag(context, it)
@@ -1243,6 +1268,10 @@ fun DspScreen() {
     var balance by remember { mutableStateOf(Settings.dspBalance(context).toFloat()) }
     var mono by remember { mutableStateOf(Settings.dspMono(context)) }
     var gains by remember { mutableStateOf(Settings.dspGains(context)) }
+    var rgMode by remember { mutableStateOf(Settings.rgMode(context)) }
+    var rgClip by remember { mutableStateOf(Settings.rgPreventClipping(context)) }
+    var cfOn by remember { mutableStateOf(Settings.crossfeedEnabled(context)) }
+    var cfPreset by remember { mutableStateOf(Settings.crossfeedPreset(context)) }
     var profile by remember { mutableStateOf(Settings.dspAutoEqProfile(context)) }
     var saved by remember { mutableStateOf(Settings.dspAutoEqProfiles(context)) }
     var query by remember { mutableStateOf("") }
@@ -1256,6 +1285,10 @@ fun DspScreen() {
         Settings.setDspBalance(context, balance.toDouble())
         Settings.setDspMono(context, mono)
         Settings.setDspGains(context, gains)
+        Settings.setRgMode(context, rgMode)
+        Settings.setRgPreventClipping(context, rgClip)
+        Settings.setCrossfeedEnabled(context, cfOn)
+        Settings.setCrossfeedPreset(context, cfPreset)
         PlayerService.updateDsp(context)
     }
     fun search() {
@@ -1360,6 +1393,42 @@ fun DspScreen() {
                     )
                     Text("%+.1f dB".format(preamp), Modifier.width(64.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
                 }
+            }
+        }
+        Section("ReplayGain") {
+            val modes = listOf(ReplayGainMode.OFF, ReplayGainMode.AUTO, ReplayGainMode.TRACK, ReplayGainMode.ALBUM)
+            ChoiceRow(R.drawable.ic_volume, "Mode", listOf("Off", "Auto", "Track", "Album"), modes.indexOf(rgMode).coerceAtLeast(0)) { i ->
+                rgMode = modes[i]
+                apply()
+            }
+            ToggleRow(R.drawable.ic_tune, "Prevent clipping", rgClip) {
+                rgClip = it
+                apply()
+            }
+            Text(
+                "Uses ReplayGain tags in the files (track or album). Only tracks that carry tags are changed; it forces the DSP path, so bit-perfect turns off.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 34.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+            )
+        }
+        Section("Crossfeed") {
+            ToggleRow(R.drawable.ic_tune, "Crossfeed for headphones", cfOn) {
+                cfOn = it
+                apply()
+            }
+            if (cfOn) {
+                val presets = listOf(CrossfeedPreset.LOW, CrossfeedPreset.MEDIUM, CrossfeedPreset.HIGH)
+                ChoiceRow(R.drawable.ic_tune, "Amount", listOf("Low", "Medium", "High"), presets.indexOf(cfPreset).coerceAtLeast(0)) { i ->
+                    cfPreset = presets[i]
+                    apply()
+                }
+                Text(
+                    "Blends each channel a little into the other for a more speaker-like stereo image on headphones. Forces the DSP path.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 34.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                )
             }
         }
         Section("AutoEQ") {

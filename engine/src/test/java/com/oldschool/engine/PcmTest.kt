@@ -617,4 +617,57 @@ class PcmTest {
         assertEquals(0, Pcm.mapChannels(src, 5, 0, dst, 2))
         for (v in dst) assertEquals(42f, v, 0f)
     }
+
+    @Test
+    fun dither24ChangesLowBitsButStaysClose() {
+        val n = 512
+        val src = FloatArray(n) { i -> if (i % 2 == 0) 0.1234567f else -0.7654321f }
+        val plain = ByteArray(n * 3)
+        val dithered = ByteArray(n * 3)
+        Pcm.fromFloat(src, 0, plain, 0, android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED, n)
+        Pcm.fromFloat(src, 0, dithered, 0, android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED, n, Pcm.TpdfDither())
+        var diff = 0
+        var maxDelta = 0
+        var i = 0
+        while (i < n) {
+            val p = i * 3
+            val a = (plain[p].toInt() and 0xFF) or ((plain[p + 1].toInt() and 0xFF) shl 8) or (plain[p + 2].toInt() shl 16)
+            val b = (dithered[p].toInt() and 0xFF) or ((dithered[p + 1].toInt() and 0xFF) shl 8) or (dithered[p + 2].toInt() shl 16)
+            val d = kotlin.math.abs(a - b)
+            if (d != 0) diff++
+            if (d > maxDelta) maxDelta = d
+            i++
+        }
+        assertTrue("dither should alter some samples", diff > 10)
+        assertTrue("dither must stay within 2 LSB, got $maxDelta", maxDelta <= 2)
+    }
+
+    @Test
+    fun dither32ProducesBoundedValues() {
+        val n = 64
+        val src = FloatArray(n) { i -> ((i % 7) - 3) / 3.5f }
+        val out = ByteArray(n * 4)
+        val d = Pcm.TpdfDither()
+        Pcm.fromFloat(src, 0, out, 0, android.media.AudioFormat.ENCODING_PCM_32BIT, n, d)
+        var i = 0
+        while (i < n) {
+            val p = i * 4
+            val v = (out[p].toInt() and 0xFF) or ((out[p + 1].toInt() and 0xFF) shl 8) or
+                ((out[p + 2].toInt() and 0xFF) shl 16) or (out[p + 3].toInt() shl 24)
+            val expect = (src[i] * 2147483648.0).toLong()
+            assertTrue(kotlin.math.abs(v.toLong() - expect) <= 2L)
+            i++
+        }
+    }
+
+    @Test
+    fun tpdfDitherStaysInUnitRange() {
+        val d = Pcm.TpdfDither()
+        var i = 0
+        while (i < 10000) {
+            val v = d.next()
+            assertTrue(v > -1.0 && v < 1.0)
+            i++
+        }
+    }
 }

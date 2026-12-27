@@ -43,6 +43,8 @@ class PlayerService : Service() {
         fun updateDsp(ctx: android.content.Context) {
             val svc = instance ?: return
             svc.player.setDsp(Settings.dspSettings(ctx))
+            svc.player.setReplayGain(Settings.rgConfig(ctx))
+            svc.player.setOutputFormat(Settings.outputBits(ctx), Settings.dither(ctx))
             svc.publish()
         }
 
@@ -247,6 +249,8 @@ class PlayerService : Service() {
         player.setGain(1f)
         player.diagnostics = Settings.audioDiag(this) || (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         player.setDsp(Settings.dspSettings(this))
+        player.setReplayGain(Settings.rgConfig(this))
+        player.setOutputFormat(Settings.outputBits(this), Settings.dither(this))
         player.nextProvider = { file -> nextForOnMain(file) }
         player.listener = object : Player.Listener {
             override fun onTrackStarted(file: AudioFile, sampleRate: Int, channels: Int) {
