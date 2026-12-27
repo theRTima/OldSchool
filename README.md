@@ -5,7 +5,18 @@
 Music player for old Android phones. It was written for a TCT/Alcatel MTC 960
 running Android 2.3.6: a single ARMv6 core, a 240x320 screen, 207 MB of RAM.
 
-The code is plain Java against the Android SDK, no Gradle and no AndroidX. The APK is about 100 KB.
+The repository has two branches:
+
+- `legacy_android` (this one): the Android 2.3.6 (API 10) player in plain Java against the Android SDK,
+  no Gradle and no AndroidX. The APK is about 100 KB.
+- `main`: the modern player for Android 8.0 and newer: Kotlin, Compose UI, its own decoding engine,
+  EQ/DSP, ReplayGain, crossfeed, USB DAC support, DSD, gapless playback and playlists.
+  [README on main](https://github.com/theRTima/OldSchool/blob/main/README.md)
+
+This branch is the small player for the old phone: local library, album art, widgets, lock screen
+player, volume keys, plus Subsonic/Navidrome servers, remote search and downloads. It uses the
+platform `MediaPlayer` and does not have the modern engine, so without server transcoding it only
+plays formats Android 2.3 decodes itself.
 
 ## Features
 
@@ -17,11 +28,13 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 - search: MENU, then Search; type to filter local tracks and search all saved servers at once
 - servers: MENU, then Servers; add a Subsonic-compatible server (Navidrome, Gonic, Airsonic),
   test the connection and save it; tap a server to browse its albums and covers, open an album
-  and play or queue its tracks like local ones
+  and play or queue its tracks like local ones. Streaming from Navidrome on a PC was tested on
+  the phone below, with a FLAC-only library.
 - remote playback and downloads: MP3/OGG/AAC/M4A/WAV streams play as they are, FLAC/other files
-  are transcoded to MP3 by the server; "Download album" (MENU on an album) and "Download track"
-  (long-press a track) save files to `/sdcard/Music/OldSchool/<artist> - <album>/`, skip files
-  already there and rescan them into the local library
+  are transcoded to MP3 by the server (192 kbps cap); "Download album" (MENU on an album) and
+  "Download track" (long-press a track) save files to `/sdcard/Music/OldSchool/<artist> - <album>/`,
+  skip files already there and rescan them into the local library. A FLAC library plays and
+  downloads as MP3: the phone itself never decodes FLAC.
 - queue: long-press a track for "Play next" or "Add to queue"; queued tracks play before the rest
   of the album or list; MENU, then Clear queue empties it
 - resume: the last track and its position are saved; opening the app again restores them paused
@@ -34,6 +47,19 @@ The code is plain Java against the Android SDK, no Gradle and no AndroidX. The A
 - volume buttons: tap for a volume step, hold VOLUME_UP for the next track, hold VOLUME_DOWN for the previous one
 - headset button: play/pause; playback pauses when the headphones are unplugged
 - home screen widgets: 1x1 play/pause button, 4x1 now playing bar with prev/play/next, and a 4x2 player with cover, progress bar and controls
+
+## On the phone
+
+Tested on a TCT/Alcatel MTC 960 (Android 2.3.6, single-core ARMv6, 240x320, 207 MB RAM):
+
+- a library of 551 tracks in 35 folders scanned in about 2.8 s; later starts loaded the cached
+  library in about 0.3 s
+- the app kept about 7 MB of Dalvik heap (16 MB limit); covers are capped at 3 MB in memory
+- the APK is about 100 KB and contains no native libraries
+- streaming from a Navidrome PC over local Wi-Fi worked on the phone, including a FLAC-only
+  library (the server transcodes FLAC to MP3; the phone decodes MP3). Server add/test, album
+  covers, remote search, queue, album/track downloads and server removal were exercised against
+  a mock Subsonic server on an emulator.
 
 ## Audio and battery
 
@@ -81,31 +107,3 @@ adb install -r OldSchool.apk
 - hold VOLUME_UP / VOLUME_DOWN to skip to the next / previous track
 - with the screen off: press VOLUME_UP twice for the next track, VOLUME_DOWN twice for the previous one; the volume goes back to where it was
 - tap VOLUME_UP / VOLUME_DOWN for a normal volume step
-
-## Project layout
-
-- `src/com/oldschool/player/MainActivity.java`: album list, list and grid views
-- `src/com/oldschool/player/AlbumActivity.java`: tracks of one album
-- `src/com/oldschool/player/TracksActivity.java`: all tracks list with sorting
-- `src/com/oldschool/player/SearchActivity.java`: search screen
-- `src/com/oldschool/player/TrackAdapter.java`: shared track list adapter
-- `src/com/oldschool/player/VolumeSkip.java`: screen-off volume double-press skip
-- `src/com/oldschool/player/KeepAlive.java`: optional silent track that keeps the audio output open
-- `src/com/oldschool/player/Widgets.java`: home screen widget updates
-- `src/com/oldschool/player/NowPlayingActivity.java`: now playing screen and lock screen player
-- `src/com/oldschool/player/PlayerService.java`: MediaPlayer service, notification, lock screen trigger
-- `src/com/oldschool/player/Settings.java`: settings storage
-- `src/com/oldschool/player/SettingsActivity.java`: settings screen
-- `src/com/oldschool/player/PlayerActivity.java`: volume key long-press handling
-- `src/com/oldschool/player/MusicLibrary.java`: MediaStore scan, directory walk, scan cache, albums
-- `src/com/oldschool/player/Mp4Tags.java`: m4a tag reader
-- `src/com/oldschool/player/AlbumArt.java`: album art lookup and memory cache
-- `src/com/oldschool/player/Covers.java`: album cover loader and memory cache
-- `src/com/oldschool/player/Album.java`: album model
-- `src/com/oldschool/player/MediaButtonReceiver.java`: headset media button receiver
-- `src/com/oldschool/player/Bg.java`: one background worker for scans and art
-- `src/com/oldschool/player/Track.java`: track model (local and remote)
-- `src/com/oldschool/player/Json.java`, `Server.java`, `Servers.java`, `RemoteAlbum.java`, `RemoteFiles.java`, `SubsonicClient.java`: Subsonic API, saved servers, remote models and download naming helpers
-- `src/com/oldschool/player/ServersActivity.java`, `ServerFormActivity.java`: server list and add/test form
-- `src/com/oldschool/player/RemoteAlbumsActivity.java`, `RemoteAlbumActivity.java`, `Downloads.java`, `RemoteCovers.java`: remote albums, tracks, covers and downloads
-- `res/layout/`: activity_main, activity_album, activity_search, activity_settings, activity_servers, activity_server_form, activity_remote_albums, activity_remote_album, row_album, row_header, grid_album, row_track, now_playing, notif_player, widget_toggle, widget_now_playing, widget_player

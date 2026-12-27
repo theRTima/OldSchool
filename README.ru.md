@@ -5,7 +5,18 @@ English version: [README.md](README.md)
 Музыкальный плеер для старых Android-телефонов. Писался под TCT/Alcatel MTC 960
 с Android 2.3.6: одно ядро ARMv6, экран 240x320, 207 МБ оперативной памяти.
 
-Код — обычная Java под Android SDK, без Gradle и AndroidX. APK весит около 100 КБ.
+В репозитории две ветки:
+
+- `legacy_android` (эта): плеер для Android 2.3.6 (API 10) на чистой Java под Android SDK,
+  без Gradle и AndroidX. APK весит около 100 КБ.
+- `main`: современный плеер для Android 8.0 и новее: Kotlin, Compose UI, свой движок
+  декодирования, эквалайзер/DSP, ReplayGain, кроссфид, поддержка USB-ЦАП, DSD, воспроизведение
+  без пауз и плейлисты. [README в ветке main](https://github.com/theRTima/OldSchool/blob/main/README.ru.md)
+
+Эта ветка — небольшой плеер для старого телефона: локальная библиотека, обложки, виджеты,
+плеер на экране блокировки, кнопки громкости, плюс серверы Subsonic/Navidrome, поиск по
+серверам и загрузка треков. Он использует системный `MediaPlayer` и не содержит современного
+движка, поэтому без перекодирования на сервере играет только то, что декодирует сам Android 2.3.
 
 ## Возможности
 
@@ -17,11 +28,14 @@ English version: [README.md](README.md)
 - поиск: MENU, затем «Поиск»; ввод фильтрует локальные треки и ищет сразу по всем сохранённым серверам
 - серверы: MENU, затем «Серверы»; добавьте сервер Subsonic (Navidrome, Gonic, Airsonic),
   проверьте подключение и сохраните; нажатие на сервер открывает его альбомы с обложками,
-  нажатие на альбом — его треки, которые можно слушать и ставить в очередь как локальные
+  нажатие на альбом — его треки, которые можно слушать и ставить в очередь как локальные.
+  Воспроизведение с Navidrome на ПК проверено на телефоне, в том числе с библиотекой из одних FLAC.
 - удалённое воспроизведение и загрузка: MP3/OGG/AAC/M4A/WAV играются как есть, FLAC и
-  остальное сервер перекодирует в MP3; «Скачать альбом» (MENU в альбоме) и «Скачать трек»
-  (долгое нажатие на трек) сохраняют файлы в `/sdcard/Music/OldSchool/<исполнитель> - <альбом>/`,
-  пропускают уже скачанное и добавляют файлы в локальную библиотеку
+  остальное сервер перекодирует в MP3 (ограничение 192 кбит/с); «Скачать альбом» (MENU в альбоме)
+  и «Скачать трек» (долгое нажатие на трек) сохраняют файлы в
+  `/sdcard/Music/OldSchool/<исполнитель> - <альбом>/`, пропускают уже скачанное и добавляют файлы
+  в локальную библиотеку. Библиотека из FLAC играет и скачивается как MP3: сам телефон FLAC не
+  декодирует.
 - очередь: долгое нажатие на треке — «Играть следующим» или «В очередь»; треки из очереди играют
   раньше остальных треков альбома или списка; MENU, затем «Очистить очередь» очищает её
 - восстановление: последний трек и его позиция сохраняются; при следующем запуске приложение
@@ -37,6 +51,19 @@ English version: [README.md](README.md)
   удержание VOLUME_DOWN — предыдущий
 - кнопка гарнитуры: играть/пауза; при отключении наушников воспроизведение встаёт на паузу
 - виджеты на домашнем экране: кнопка играть/пауза 1x1, полоса «сейчас играет» 4x1 с кнопками и плеер 4x2 с обложкой, полосой перемотки и кнопками
+
+## На телефоне
+
+Проверено на TCT/Alcatel MTC 960 (Android 2.3.6, одно ядро ARMv6, 240x320, 207 МБ ОЗУ):
+
+- библиотека из 551 трека в 35 папках сканировалась примерно за 2,8 с; следующие запуски
+  загружали кэш библиотеки примерно за 0,3 с
+- приложение занимало около 7 МБ кучи Dalvik (лимит 16 МБ); кэш обложек ограничен 3 МБ памяти
+- APK весит около 100 КБ и не содержит нативных библиотек
+- воспроизведение с Navidrome на ПК по локальному Wi-Fi работало на телефоне, в том числе с
+  библиотекой из одних FLAC (сервер перекодирует FLAC в MP3, телефон декодирует MP3). Добавление
+  и проверка сервера, обложки альбомов, поиск по серверам, очередь, загрузка альбомов и треков
+  и удаление сервера проверялись на мок-сервере Subsonic в эмуляторе.
 
 ## Звук и батарея
 
@@ -84,31 +111,3 @@ adb install -r OldSchool.apk
 - удержание VOLUME_UP / VOLUME_DOWN — следующий / предыдущий трек
 - при выключенном экране: два нажатия VOLUME_UP — следующий трек, два нажатия VOLUME_DOWN — предыдущий; громкость возвращается к прежнему значению
 - нажатие VOLUME_UP / VOLUME_DOWN — обычный шаг громкости
-
-## Структура проекта
-
-- `src/com/oldschool/player/MainActivity.java`: список альбомов, виды «список» и «сетка»
-- `src/com/oldschool/player/AlbumActivity.java`: треки одного альбома
-- `src/com/oldschool/player/TracksActivity.java`: список всех треков с сортировкой
-- `src/com/oldschool/player/SearchActivity.java`: экран поиска
-- `src/com/oldschool/player/TrackAdapter.java`: общий адаптер списка треков
-- `src/com/oldschool/player/VolumeSkip.java`: смена трека двойным нажатием громкости при выключенном экране
-- `src/com/oldschool/player/KeepAlive.java`: необязательный тихий трек, который держит звуковой выход открытым
-- `src/com/oldschool/player/Widgets.java`: обновление виджетов
-- `src/com/oldschool/player/NowPlayingActivity.java`: экран «сейчас играет» и экран блокировки
-- `src/com/oldschool/player/PlayerService.java`: сервис с MediaPlayer, уведомление, запуск экрана блокировки
-- `src/com/oldschool/player/Settings.java`: хранение настроек
-- `src/com/oldschool/player/SettingsActivity.java`: экран настроек
-- `src/com/oldschool/player/PlayerActivity.java`: обработка удержания кнопок громкости
-- `src/com/oldschool/player/MusicLibrary.java`: чтение библиотеки, кэш сканирования, альбомы
-- `src/com/oldschool/player/Mp4Tags.java`: чтение тегов m4a
-- `src/com/oldschool/player/AlbumArt.java`: поиск обложек и кэш в памяти
-- `src/com/oldschool/player/Covers.java`: загрузка обложек альбомов и кэш в памяти
-- `src/com/oldschool/player/Album.java`: модель альбома
-- `src/com/oldschool/player/MediaButtonReceiver.java`: приём кнопок гарнитуры
-- `src/com/oldschool/player/Bg.java`: один фоновый поток для сканирования и обложек
-- `src/com/oldschool/player/Track.java`: модель трека (локального и удалённого)
-- `src/com/oldschool/player/Json.java`, `Server.java`, `Servers.java`, `RemoteAlbum.java`, `RemoteFiles.java`, `SubsonicClient.java`: Subsonic API, сохранённые серверы, удалённые модели и имена файлов загрузки
-- `src/com/oldschool/player/ServersActivity.java`, `ServerFormActivity.java`: список серверов и форма добавления с проверкой
-- `src/com/oldschool/player/RemoteAlbumsActivity.java`, `RemoteAlbumActivity.java`, `Downloads.java`, `RemoteCovers.java`: удалённые альбомы, треки, обложки и загрузки
-- `res/layout/`: activity_main, activity_album, activity_search, activity_settings, activity_servers, activity_server_form, activity_remote_albums, activity_remote_album, row_album, row_header, grid_album, row_track, now_playing, notif_player, widget_toggle, widget_now_playing, widget_player
