@@ -29,7 +29,8 @@ There are two branches:
   network, connection history is kept, albums open as a list or grid; remote tracks stream, seek
   and switch like local ones, and a track or a whole album can be downloaded to the phone.
   Streaming and download quality are set in Settings: Native (original file), Mid (MP3 192 kbps)
-  or Fastest (MP3 96 kbps); streaming quality applies to the next remote track.
+  or Fastest (MP3 96 kbps); streaming quality applies to the next remote track. In MPD, picking a
+  track in an album plays that track and the rest of the album in order, then stops.
 - Search runs over the local library, every saved Subsonic server and the connected MPD; result
   groups fold away.
 - Gapless playback: an album plays through without gaps, even when its tracks have different

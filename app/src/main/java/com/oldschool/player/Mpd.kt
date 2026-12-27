@@ -31,6 +31,15 @@ data class MpdEntry(
     val time: Int
 )
 
+fun mpdAlbumPlaylist(entries: List<MpdEntry>, selectedPath: String): Pair<List<String>, Int>? {
+    val files = entries.filter { !it.isDir }
+    val start = files.indexOfFirst { it.path == selectedPath }
+    if (start < 0) return null
+    val uris = ArrayList<String>()
+    for (i in start until files.size) uris.add(files[i].path)
+    return uris to 0
+}
+
 class MpdClient(val host: String, val port: Int = 6600) : Closeable {
     private var socket: Socket? = null
     private var input: BufferedInputStream? = null
@@ -161,7 +170,21 @@ class MpdClient(val host: String, val port: Int = 6600) : Closeable {
     }
 
     fun playUri(uri: String) {
-        command("command_list_begin", "clear", "add ${quote(uri)}", "play", "command_list_end")
+        playUris(listOf(uri), 0)
+    }
+
+    fun playUris(uris: List<String>, start: Int = 0) {
+        if (uris.isEmpty()) return
+        val lines = ArrayList<String>()
+        lines.add("command_list_begin")
+        lines.add("repeat 0")
+        lines.add("random 0")
+        lines.add("single 0")
+        lines.add("clear")
+        for (u in uris) lines.add("add ${quote(u)}")
+        lines.add("play ${start.coerceIn(0, uris.size - 1)}")
+        lines.add("command_list_end")
+        command(*lines.toTypedArray())
     }
 
     @Synchronized
@@ -375,6 +398,16 @@ object MpdSession {
         val c = client ?: return
         status = c.status()
         song = c.currentsong()
+    }
+
+    fun playFrom(entry: MpdEntry) {
+        val c = client ?: return
+        val plan = mpdAlbumPlaylist(entries.toList(), entry.path)
+        if (plan == null) {
+            c.playUri(entry.path)
+            return
+        }
+        c.playUris(plan.first, plan.second)
     }
 
     fun loadDir(path: String) {

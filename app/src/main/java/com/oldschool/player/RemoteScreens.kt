@@ -1177,7 +1177,7 @@ private fun MpdTab() {
                                 if (e.isDir) {
                                     openDir(e.path)
                                 } else {
-                                    run { MpdSession.client?.playUri(e.path) }
+                                    run { MpdSession.playFrom(e) }
                                 }
                             }
                     ) {
@@ -1229,7 +1229,7 @@ private fun MpdTab() {
                                 if (e.isDir) {
                                     openDir(e.path)
                                 } else {
-                                    run { MpdSession.client?.playUri(e.path) }
+                                    run { MpdSession.playFrom(e) }
                                 }
                             }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
