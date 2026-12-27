@@ -1,0 +1,56 @@
+name: Legacy APK
+
+on:
+  push:
+    branches: [legacy_android]
+  workflow_dispatch:
+
+concurrency:
+  group: legacy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-10" "build-tools;36.0.0" "platform-tools"
+
+      - name: Run tests and build APK
+        run: |
+          chmod +x build.sh test.sh
+          ./test.sh
+          ./build.sh
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OldSchool-legacy
+          path: OldSchool.apk
+          if-no-files-found: error
+
+      - name: Publish rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: legacy-latest
+          name: Latest legacy build
+          prerelease: true
+          make_latest: false
+          body: Automatic build from `legacy_android` at ${{ github.sha }}.
+          files: OldSchool.apk
+          overwrite_files: true
