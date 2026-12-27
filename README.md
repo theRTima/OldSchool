@@ -26,13 +26,13 @@ through Android's `MediaPlayer`, so it only handles the formats Android 2.3 know
 - all tracks: the whole library, tap the header to sort by title, artist, album or length
 - search: MENU, then Search; type to filter local tracks and search all saved servers at once
 - servers and downloads: MENU, then Servers; add a Subsonic server (Navidrome, Gonic, Airsonic),
-  test the connection and save it. Tap a server to browse albums and covers, play or queue
-  tracks like local ones, and long-press for "Play next" or "Add to queue". "Download album"
-  (MENU in a remote album) and "Download track" (long-press a track) save files to
-  `/sdcard/Music/OldSchool/<artist> - <album>/`, skip files already there and add them to the
-  local library. MP3, OGG, AAC, M4A and WAV play as they are; FLAC and other formats are
-  converted by the server to MP3 (up to 192 kbps), so a FLAC library plays and downloads as MP3.
-  Use a plain `http://` address on your network: Android 2.3 has no TLS 1.2.
+  test the connection and save it. Tap a server to browse albums and covers, then play or queue
+  its tracks like local ones. "Download album" (MENU in a remote album) and "Download track"
+  (long-press a track) save files to `/sdcard/Music/OldSchool/<artist> - <album>/`, skip files
+  already there and add them to the local library. MP3, OGG, AAC, M4A and WAV play as they are;
+  FLAC and other formats are converted by the server to MP3 (up to 192 kbps), so a FLAC library
+  plays and downloads as MP3. Use a plain `http://` address on your network: Android 2.3 has no
+  TLS 1.2.
 - queue: long-press a track for "Play next" or "Add to queue"; queued tracks play before the rest
   of the album or list; MENU, then Clear queue empties it
 - resume: the last track and its position are saved; opening the app again restores them paused
