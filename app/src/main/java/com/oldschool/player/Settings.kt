@@ -1,9 +1,13 @@
 package com.oldschool.player
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import com.oldschool.engine.AutoEq
 import com.oldschool.engine.AutoEqProfile
 import com.oldschool.engine.BandType
@@ -81,6 +85,10 @@ object Settings {
 
     fun lockScreen(c: Context) = prefs(c).getBoolean("lockscreen", true)
     fun setLockScreen(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lockscreen", on).apply()
+
+    fun notificationPermissionGranted(c: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     const val VOLUME_GESTURE_OFF = 0
     const val VOLUME_GESTURE_DOUBLE = 1

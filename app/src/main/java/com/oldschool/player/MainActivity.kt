@@ -15,7 +15,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -59,7 +57,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -86,6 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         Dac.refresh(this)
+        PlayerService.instance?.refreshNotification()
     }
 
     override fun onPause() {
@@ -161,7 +159,7 @@ class MainActivity : ComponentActivity() {
                         dpTapPending = false
                         val svc = PlayerService.instance
                         if (svc != null) {
-                            if (up) svc.next() else svc.prev()
+                            if (up) svc.next() else svc.prevTrack()
                         }
                     } else {
                         flushPendingStep()
@@ -228,7 +226,10 @@ private fun audioPermission(): String =
 private fun requiredPermissions(): Array<String> {
     val list = ArrayList<String>()
     list.add(audioPermission())
-    if (Build.VERSION.SDK_INT >= 33) list.add(Manifest.permission.READ_MEDIA_IMAGES)
+    if (Build.VERSION.SDK_INT >= 33) {
+        list.add(Manifest.permission.READ_MEDIA_IMAGES)
+        list.add(Manifest.permission.POST_NOTIFICATIONS)
+    }
     return list.toTypedArray()
 }
 
@@ -239,11 +240,24 @@ private fun hasPermission(context: Context): Boolean =
 fun App() {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(hasPermission(context)) }
+    var notificationsGranted by remember { mutableStateOf(Settings.notificationPermissionGranted(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = hasPermission(context)
+        val nowGranted = Settings.notificationPermissionGranted(context)
+        if (nowGranted != notificationsGranted) {
+            notificationsGranted = nowGranted
+            PlayerService.instance?.refreshNotification()
+        }
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        notificationsGranted = ok
+        PlayerService.instance?.refreshNotification()
     }
     LaunchedEffect(Unit) {
         if (!granted) launcher.launch(requiredPermissions())
+        else if (Build.VERSION.SDK_INT >= 33 && !notificationsGranted) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     if (!granted) {
         Box(Modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.Center) {
@@ -292,7 +306,7 @@ fun App() {
     }
     val barAtBottom = Settings.topBarBottomState
     val noticeBottom = 12.dp +
-        (if (current != Screen.NowPlaying) 56.dp else 0.dp) +
+        (if (current != Screen.NowPlaying) 64.dp else 0.dp) +
         (if (showBar && barAtBottom) 48.dp else 0.dp)
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
@@ -362,7 +376,6 @@ fun TrackCover(track: AudioFile, modifier: Modifier = Modifier, sizePx: Int = 25
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(track: AudioFile, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val rowModifier = if (onLongClick != null) {
@@ -405,11 +418,11 @@ fun MiniPlayer(onOpen: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpen)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TrackCover(track, Modifier.size(40.dp), 128)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(

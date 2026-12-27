@@ -5,15 +5,15 @@
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:background="@drawable/widget_bg"
-    android:paddingLeft="12dp"
-    android:paddingRight="6dp">
+    android:paddingStart="12dp"
+    android:paddingEnd="6dp">
 
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:singleLine="true"
+        android:maxLines="1"
         android:ellipsize="end"
         android:text="@string/app_name"
         android:textColor="@color/widget_text"
@@ -26,7 +26,7 @@
         android:layout_height="30dp"
         android:padding="6dp"
         android:scaleType="fitCenter"
-        android:src="@android:drawable/ic_media_previous"
+        android:src="@drawable/ic_skip_previous"
         android:tint="@color/widget_text_dim"
         android:contentDescription="@string/cd_prev" />
 
@@ -36,7 +36,7 @@
         android:layout_height="30dp"
         android:padding="5dp"
         android:scaleType="fitCenter"
-        android:src="@android:drawable/ic_media_play"
+        android:src="@drawable/ic_play"
         android:tint="@color/widget_accent"
         android:contentDescription="@string/cd_play" />
 
@@ -46,7 +46,7 @@
         android:layout_height="30dp"
         android:padding="6dp"
         android:scaleType="fitCenter"
-        android:src="@android:drawable/ic_media_next"
+        android:src="@drawable/ic_skip_next"
         android:tint="@color/widget_text_dim"
         android:contentDescription="@string/cd_next" />
 </LinearLayout>

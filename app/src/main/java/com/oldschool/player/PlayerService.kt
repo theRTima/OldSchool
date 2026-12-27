@@ -9,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.hardware.usb.UsbManager
@@ -26,7 +25,6 @@ import android.os.PowerManager
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
-import androidx.media.VolumeProviderCompat
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.core.content.ContextCompat
@@ -164,6 +162,7 @@ class PlayerService : Service() {
     private var srcQuery: String? = null
     private var srcPlaylist: String? = null
     private var foregrounded = false
+    private var channelVisibility = -1
     private var errorCount = 0
     private var resumeOnFocus = false
     private var wakeLock: PowerManager.WakeLock? = null
@@ -229,14 +228,9 @@ class PlayerService : Service() {
         session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
         session.isActive = true
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(noisyReceiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(noisyReceiver, filter)
-        }
+        ContextCompat.registerReceiver(this, noisyReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         if (VolumeKeys.remoteEligible()) {
-            volumeKeys = VolumeKeys(this, audioManager) { dir -> if (dir > 0) next() else prev() }
+            volumeKeys = VolumeKeys(this, audioManager) { dir -> if (dir > 0) next() else prevTrack() }
             volumeKeys?.attach()
         } else {
             volumeSkip = VolumeSkip(this, audioManager)
@@ -308,6 +302,8 @@ class PlayerService : Service() {
         handler.removeCallbacks(tick)
         KeepAlive.stop()
         player.stop()
+        PlayerState.bitPerfect = false
+        PlayerState.dspActive = false
         player.listener = null
         try {
             unregisterReceiver(noisyReceiver)
@@ -500,8 +496,15 @@ class PlayerService : Service() {
         else playAt((index - 1 + playlist.size) % playlist.size)
     }
 
+    internal fun prevTrack() {
+        if (playlist.isEmpty()) return
+        playAt((index - 1 + playlist.size) % playlist.size)
+    }
+
     private fun stopPlayback() {
         pause()
+        PlayerState.bitPerfect = false
+        PlayerState.dspActive = false
         Settings.clearSession(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         foregrounded = false
@@ -692,7 +695,6 @@ class PlayerService : Service() {
         val usb = usbRouteActive()
         lastUsb = usb
         appliedGesture = gesture
-        player.setGain(1f)
         val vk = volumeKeys
         if (vk != null && gesture == Settings.VOLUME_GESTURE_HOLD && !usb) {
             vk.syncNow()
@@ -707,6 +709,11 @@ class PlayerService : Service() {
         updateVolumeControl()
     }
 
+    fun refreshNotification() {
+        if (!foregrounded) return
+        notify(buildNotification())
+    }
+
     fun doubleGestureActive(): Boolean =
         Settings.volumeGesture(this) == Settings.VOLUME_GESTURE_DOUBLE && !usbRouteActive() && PlayerState.playing
 
@@ -719,6 +726,7 @@ class PlayerService : Service() {
             PlayerState.volumeMax = max
             PlayerState.volumeIndex = idx
             PlayerState.volumeDb = volumeDbFor(min, max, idx)
+            PlayerState.bitPerfect = player.isBitPerfect() && idx >= max
         } catch (e: Exception) {
         }
     }
@@ -741,12 +749,7 @@ class PlayerService : Service() {
 
     private fun registerVolumeObservers() {
         val f = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(volumeChanged, f, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(volumeChanged, f)
-        }
+        ContextCompat.registerReceiver(this, volumeChanged, f, ContextCompat.RECEIVER_EXPORTED)
         try {
             audioManager.registerAudioDeviceCallback(audioDevices, handler)
         } catch (e: Exception) {
@@ -785,12 +788,7 @@ class PlayerService : Service() {
             }
         }
         usbReceiver = r
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(r, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(r, filter)
-        }
+        ContextCompat.registerReceiver(this, r, filter, ContextCompat.RECEIVER_EXPORTED)
     }
 
     private fun keepAliveIfNeeded() {
@@ -852,13 +850,14 @@ class PlayerService : Service() {
     private fun buildNotification(): Notification {
         val t = playlist.getOrNull(index)
         val playing = player.isPlaying()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                val ch = NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW)
-                ch.setShowBadge(false)
-                nm.createNotificationChannel(ch)
-            }
+        val desiredVis =
+            if (Settings.lockScreen(this)) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_PRIVATE
+        if (channelVisibility != desiredVis) {
+            val ch = NotificationChannel(CHANNEL_ID, "Playback", NotificationManager.IMPORTANCE_LOW)
+            ch.setShowBadge(false)
+            ch.lockscreenVisibility = desiredVis
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+            channelVisibility = desiredVis
         }
         val open = PendingIntent.getActivity(
             this, 0,
@@ -882,19 +881,19 @@ class PlayerService : Service() {
             listOf(it.artist, it.sourceLabel).filter { s -> s.isNotEmpty() }.joinToString("  ·  ")
         }.orEmpty()
         val b = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setSmallIcon(R.drawable.ic_album)
             .setContentTitle(t?.title ?: "OldSchool")
             .setContentText(content.ifEmpty { "Nothing playing" })
             .setContentIntent(open)
             .setVisibility(vis)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .addAction(android.R.drawable.ic_media_previous, "Previous", prev)
+            .addAction(R.drawable.ic_skip_previous, "Previous", prev)
             .addAction(
-                if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (playing) R.drawable.ic_pause else R.drawable.ic_play,
                 if (playing) "Pause" else "Play", toggle
             )
-            .addAction(android.R.drawable.ic_media_next, "Next", next)
+            .addAction(R.drawable.ic_skip_next, "Next", next)
         if (cover != null) b.setLargeIcon(cover)
         b.setStyle(
             MediaStyle()

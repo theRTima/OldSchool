@@ -62,7 +62,7 @@ untouched unless you ask for otherwise. The player for the old Android 2.3.6 pho
 - Colours follow the cover: the album page and now playing take their palette from the artwork,
   with a neutral scheme for black-and-white covers (toggle in Settings).
 - Widgets: 1x1 play/pause, 4x1 now playing, 4x2 player, 2x2 turntable with the cover as a record.
-- Settings: theme (Dark, Black, Light), accent colour — six presets or any colour from a full
+- Settings: theme (Dark, AMOLED, Light), accent colour — six presets or any colour from a full
   spectrum picker, cover colours, covers per row, top bar position and order (drag or arrows),
   music folders and rescan, repeat, lock screen.
 - Errors show up as popups: unreachable servers, failed loads or downloads, MPD errors,

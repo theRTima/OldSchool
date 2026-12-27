@@ -7,9 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,11 +28,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,7 +56,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +64,6 @@ import kotlinx.coroutines.withContext
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import java.io.File
-import androidx.compose.material3.Slider
 import com.oldschool.engine.Covers
 import kotlinx.coroutines.delay
 
@@ -119,7 +119,7 @@ private object SubsonicSession {
 fun ServersScreen() {
     val tab = ServersUi.tab
     Column(Modifier.fillMaxSize()) {
-        androidx.compose.material3.TabRow(selectedTabIndex = tab) {
+        androidx.compose.material3.PrimaryTabRow(selectedTabIndex = tab) {
             androidx.compose.material3.Tab(selected = tab == 0, onClick = { ServersUi.tab = 0 }, text = { Text("Subsonic") })
             androidx.compose.material3.Tab(selected = tab == 1, onClick = { ServersUi.tab = 1 }, text = { Text("MPD") })
         }
@@ -184,7 +184,7 @@ private fun SubsonicServersTab() {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -192,7 +192,7 @@ private fun SubsonicServersTab() {
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text("Servers", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             IconButton(onClick = { servers = Servers.all(context) }) {
                 Icon(painterResource(R.drawable.ic_refresh), contentDescription = "Refresh")
@@ -210,14 +210,14 @@ private fun SubsonicServersTab() {
                             SubsonicSession.closeServer()
                             SubsonicSession.server = s
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(s.name.ifEmpty { s.url }, style = MaterialTheme.typography.bodyLarge)
                         Text(
                             s.url,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -242,7 +242,7 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val password = rememberTextFieldState()
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
@@ -345,12 +345,9 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
+        OutlinedSecureTextField(
+            state = password,
             label = { Text("Password") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(12.dp))
@@ -361,7 +358,7 @@ private fun ServerForm(onCancel: () -> Unit, onSaved: (Server) -> Unit) {
                     busy = true
                     status = "Connecting…"
                     scope.launch {
-                        val s = Server(name.ifBlank { url }, url.trim(), user, password)
+                        val s = Server(name.ifBlank { url }, url.trim(), user, password.text.toString())
                         val err = withContext(Dispatchers.IO) { Subsonic(s).pingError() }
                         busy = false
                         if (err == null) {
@@ -432,7 +429,7 @@ private fun RemoteAlbums(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
@@ -475,7 +472,7 @@ private fun RemoteAlbums(
             Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
         }
         if (view == Settings.VIEW_GRID) {
-            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize()) {
+            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                 gridItems(list, key = { it.id }) { a ->
                     Column(
                         Modifier
@@ -489,7 +486,7 @@ private fun RemoteAlbums(
                                 Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                             )
                         }
@@ -517,7 +514,7 @@ private fun RemoteAlbums(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onOpen(a) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (a.coverId.isNotEmpty()) {
@@ -526,7 +523,7 @@ private fun RemoteAlbums(
                             Box(
                                 Modifier
                                     .size(56.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                             )
                         }
@@ -535,7 +532,7 @@ private fun RemoteAlbums(
                             Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 a.artist,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -561,7 +558,6 @@ private fun rememberRemoteCoverTint(url: String): Int? {
     return tint
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlbum, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -614,7 +610,7 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                             )
                         )
                     )
-                    .padding(12.dp),
+                    .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
@@ -622,13 +618,13 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                 }
                 if (album.coverId.isNotEmpty()) {
                     RemoteCover(client.coverUrl(album.coverId, 256), Modifier.size(56.dp))
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(album.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         album.artist,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -675,14 +671,14 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                                 },
                                 onLongClick = { downloadAsk = t }
                             )
-                            .padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 formatDuration(t.durationMs) + if (t.suffix.isNotEmpty()) "  ·  " + t.suffix.uppercase() else "",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -698,8 +694,7 @@ private fun RemoteAlbumTracks(client: Subsonic, server: Server, album: RemoteAlb
                                 Icon(
                                     painterResource(R.drawable.ic_download),
                                     contentDescription = "Download track",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -734,7 +729,7 @@ fun RemoteCover(url: String, modifier: Modifier = Modifier) {
         bmp = withContext(Dispatchers.IO) { RemoteCovers.load(url) }
     }
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(8.dp)),
+        modifier = modifier.clip(RoundedCornerShape(12.dp)),
         color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         val b = bmp
@@ -786,7 +781,7 @@ private fun FoundRow(
                 if (subtitle.isNotEmpty()) {
                     Text(
                         subtitle,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1017,13 +1012,13 @@ private fun MpdTab() {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp, top = 8.dp),
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val curFile = song["file"] ?: ""
             if (curFile.isNotEmpty()) {
                 MpdCover(curFile, false, Modifier.size(52.dp))
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
                 val title = song["Title"]?.takeIf { it.isNotBlank() }
@@ -1043,7 +1038,7 @@ private fun MpdTab() {
                     .joinToString("  ·  ")
                 Text(
                     line,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1052,7 +1047,8 @@ private fun MpdTab() {
                     "MPD " + MpdSession.host + ":" + MpdSession.port,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(onClick = {
@@ -1086,7 +1082,7 @@ private fun MpdTab() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { run { MpdSession.client?.previous() } }) {
-                Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous")
+                Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Previous", modifier = Modifier.size(32.dp))
             }
             IconButton(onClick = {
                 val state = status["state"]
@@ -1101,14 +1097,14 @@ private fun MpdTab() {
                 Icon(
                     painterResource(if (status["state"] == "play") R.drawable.ic_pause else R.drawable.ic_play),
                     contentDescription = if (status["state"] == "play") "Pause" else "Play",
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(32.dp)
                 )
             }
             IconButton(onClick = { run { MpdSession.client?.next() } }) {
-                Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next")
+                Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Next", modifier = Modifier.size(32.dp))
             }
             IconButton(onClick = { run { MpdSession.client?.stop() } }) {
-                Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop")
+                Icon(painterResource(R.drawable.ic_stop), contentDescription = "Stop", modifier = Modifier.size(32.dp))
             }
         }
         val volume = status["volume"]?.toIntOrNull() ?: -1
@@ -1116,17 +1112,17 @@ private fun MpdTab() {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     painterResource(R.drawable.ic_volume),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(22.dp)
                 )
-                Spacer(Modifier.width(8.dp))
-                Slider(
+                Spacer(Modifier.width(12.dp))
+                SmoothSlider(
                     value = (dragVol ?: volume.toFloat()).coerceIn(0f, 100f),
                     valueRange = 0f..100f,
                     onValueChange = { dragVol = it },
@@ -1157,7 +1153,7 @@ private fun MpdTab() {
                 Modifier
                     .fillMaxWidth()
                     .clickable { openDir(MpdSession.dir.substringBeforeLast('/', "")) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -1171,7 +1167,7 @@ private fun MpdTab() {
             }
         }
         if (view == Settings.VIEW_GRID) {
-            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize()) {
+            LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                 gridItems(MpdSession.entries, key = { it.path }) { e ->
                     Column(
                         Modifier
@@ -1191,7 +1187,7 @@ private fun MpdTab() {
                                 Modifier
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1241,12 +1237,14 @@ private fun MpdTab() {
                         if (e.isDir) {
                             MpdCover(e.path, true, Modifier.size(44.dp))
                         } else {
-                            Icon(
-                                painterResource(R.drawable.ic_album),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painterResource(R.drawable.ic_album),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
@@ -1258,7 +1256,7 @@ private fun MpdTab() {
                                 if (sub.isNotEmpty()) {
                                     Text(
                                         sub,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -1287,12 +1285,12 @@ private fun MpdCover(uri: String, isDir: Boolean = false, modifier: Modifier = M
             bitmap = b.asImageBitmap(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = modifier.clip(RoundedCornerShape(8.dp))
+            modifier = modifier.clip(RoundedCornerShape(12.dp))
         )
     } else {
         Box(
             modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {

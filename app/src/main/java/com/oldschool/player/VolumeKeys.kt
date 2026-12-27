@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.media.VolumeProviderCompat
 
 class VolumeKeys(private val ctx: Context, private val am: AudioManager, private val onSkip: (Int) -> Unit) {
@@ -20,6 +21,7 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
     private val holdTimer = Runnable {
         if (pressed && !pressHandled) {
             pressHandled = true
+            swallow = true
             onSkip(if (pressUp) 1 else -1)
         }
     }
@@ -49,12 +51,7 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
     fun attach() {
         try {
             val filter = IntentFilter(ACTION_VOLUME_CHANGED)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ctx.registerReceiver(mirror, filter, Context.RECEIVER_EXPORTED)
-            } else {
-                @Suppress("UnspecifiedRegisterReceiverFlag")
-                ctx.registerReceiver(mirror, filter)
-            }
+            ContextCompat.registerReceiver(ctx, mirror, filter, ContextCompat.RECEIVER_EXPORTED)
         } catch (e: Exception) {
         }
     }
@@ -102,6 +99,7 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
         if (swallow) return
         if (!pressHandled) {
             pressHandled = true
+            swallow = true
             handler.removeCallbacks(holdTimer)
             onSkip(if (up) 1 else -1)
         }
@@ -145,15 +143,7 @@ class VolumeKeys(private val ctx: Context, private val am: AudioManager, private
         private const val HOLD_MS = 400L
 
         fun remoteEligible(): Boolean {
-            if (Build.VERSION.SDK_INT >= 36) return true
-            if (Build.VERSION.SDK_INT < 31) return false
-            return try {
-                val res = android.content.res.Resources.getSystem()
-                val id = res.getIdentifier("config_volumeAdjustmentForRemoteGroupSessions", "bool", "android")
-                id != 0 && res.getBoolean(id)
-            } catch (e: Exception) {
-                false
-            }
+            return Build.VERSION.SDK_INT >= 31
         }
     }
 }

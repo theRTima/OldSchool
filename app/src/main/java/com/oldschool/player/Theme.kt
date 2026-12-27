@@ -13,10 +13,10 @@ data class Accent(val name: String, val color: Long, val on: Long)
 
 object Theme {
     const val DARK = 0
-    const val BLACK = 1
+    const val AMOLED = 1
     const val LIGHT = 2
 
-    val modeNames = listOf("Dark", "Black", "Light")
+    val modeNames = listOf("Dark", "AMOLED", "Light")
 
     val accents = listOf(
         Accent("Orange", 0xFFF29B1D, 0xFF1B1B1B),
@@ -85,19 +85,18 @@ object Theme {
                     onSurfaceVariant = Color(hsvColor(h, surfaceSat, 0.36f))
                 )
             }
-            BLACK -> {
+            AMOLED -> {
                 val (primary, onPrimary) = darkPrimary(h, primarySat)
                 val secondary = atLuminance(h, secondarySat, 0.36f, 0.40f, 0.88f)
-                darkColorScheme(
+                amoledScheme(
                     primary = Color(primary),
                     onPrimary = onPrimary,
                     secondary = Color(secondary),
                     onSecondary = readableOn(secondary),
-                    background = Color(hsvColor(h, surfaceSat * 0.35f, 0.02f)),
-                    onBackground = Color(hsvColor(h, surfaceSat * 0.45f, 0.93f)),
                     surface = Color(hsvColor(h, surfaceSat * 0.45f, 0.05f)),
-                    onSurface = Color(hsvColor(h, surfaceSat * 0.45f, 0.93f)),
                     surfaceVariant = Color(hsvColor(h, surfaceSat * 0.75f, 0.10f)),
+                    onBackground = Color(hsvColor(h, surfaceSat * 0.45f, 0.93f)),
+                    onSurface = Color(hsvColor(h, surfaceSat * 0.45f, 0.93f)),
                     onSurfaceVariant = Color(hsvColor(h, surfaceSat * 0.55f, 0.68f))
                 )
             }
@@ -141,19 +140,18 @@ object Theme {
                     onSurfaceVariant = Color(hsvColor(h, tint * 0.8f, 0.38f))
                 )
             }
-            BLACK -> {
+            AMOLED -> {
                 val primary = hsvColor(h, primarySat, 0.80f + 0.14f * lum)
                 val secondary = hsvColor(h, primarySat, 0.58f + 0.10f * lum)
-                darkColorScheme(
+                amoledScheme(
                     primary = Color(primary),
                     onPrimary = readableOn(primary),
                     secondary = Color(secondary),
                     onSecondary = readableOn(secondary),
-                    background = Color(hsvColor(h, tint * 0.35f, 0.025f)),
-                    onBackground = Color(hsvColor(h, tint * 0.4f, 0.93f)),
                     surface = Color(hsvColor(h, tint * 0.45f, 0.05f)),
-                    onSurface = Color(hsvColor(h, tint * 0.4f, 0.93f)),
                     surfaceVariant = Color(hsvColor(h, tint * 0.7f, 0.10f)),
+                    onBackground = Color(hsvColor(h, tint * 0.4f, 0.93f)),
+                    onSurface = Color(hsvColor(h, tint * 0.4f, 0.93f)),
                     onSurfaceVariant = Color(hsvColor(h, tint * 0.55f, 0.68f))
                 )
             }
@@ -234,6 +232,43 @@ object Theme {
 
     fun readableOnColor(argb: Int): Color = readableOn(argb)
 
+    private fun amoledScheme(
+        primary: Color,
+        onPrimary: Color,
+        secondary: Color,
+        onSecondary: Color,
+        surface: Color,
+        surfaceVariant: Color,
+        onBackground: Color,
+        onSurface: Color,
+        onSurfaceVariant: Color
+    ): ColorScheme = darkColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        secondary = secondary,
+        onSecondary = onSecondary,
+        background = Color(0xFF000000),
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceTint = Color(0xFF000000),
+        inversePrimary = primary,
+        inverseSurface = Color(0xFFF2F2F2),
+        inverseOnSurface = Color(0xFF14161A),
+        outline = Color(0xFF3F434C),
+        outlineVariant = Color(0xFF23262C),
+        scrim = Color(0xFF000000),
+        surfaceBright = surfaceVariant,
+        surfaceDim = Color(0xFF000000),
+        surfaceContainerLowest = Color(0xFF000000),
+        surfaceContainerLow = surface,
+        surfaceContainer = surface,
+        surfaceContainerHigh = surfaceVariant,
+        surfaceContainerHighest = surfaceVariant
+    )
+
     fun scheme(mode: Int, accentIndex: Int): ColorScheme {
         val primary: Color
         val onPrimary: Color
@@ -268,17 +303,16 @@ object Theme {
                 surfaceVariant = Color(0xFFECEEF4),
                 onSurfaceVariant = Color(0xFF4E5560)
             )
-            BLACK -> darkColorScheme(
+            AMOLED -> amoledScheme(
                 primary = primary,
                 onPrimary = onPrimary,
                 secondary = Color(0xFFB9C4D6),
                 onSecondary = Color(0xFF1B1B1B),
-                background = Color(0xFF000000),
-                onBackground = Color(0xFFE7EAF0),
-                surface = Color(0xFF0B0B0D),
-                onSurface = Color(0xFFE7EAF0),
-                surfaceVariant = Color(0xFF17181C),
-                onSurfaceVariant = Color(0xFFB4BDCC)
+                surface = Color(0xFF000000),
+                surfaceVariant = Color(0xFF0E0F12),
+                onBackground = Color(0xFFF2F2F2),
+                onSurface = Color(0xFFF2F2F2),
+                onSurfaceVariant = Color(0xFFBEBEBE)
             )
             else -> darkColorScheme(
                 primary = primary,

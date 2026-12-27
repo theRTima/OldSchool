@@ -279,7 +279,7 @@ def t_settings():
                 assert find(nodes(), text=removed) is None, removed + " should not be in settings"
         if section == "Playback":
             assert find(nodes(), text="Shuffle album") is None, "Shuffle album should not be in settings"
-    for chip in ("Light", "Black", "Dark"):
+    for chip in ("Light", "AMOLED", "Dark"):
         tap_scrolled(text=chip)
     for accent in ("Accent Blue", "Accent Green", "Accent Orange"):
         tap_scrolled(desc=accent)

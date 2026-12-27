@@ -1,9 +1,11 @@
 package com.oldschool.player
 
 import android.content.Context
-import android.media.AudioManager
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
+import android.provider.Settings as SystemSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -13,25 +15,19 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,9 +56,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -102,13 +97,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
-import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -157,7 +148,7 @@ fun AppTopBar(
                         Icon(painterResource(R.drawable.ic_tune), contentDescription = "Settings", tint = tint)
                     }
                     else -> IconButton(onClick = { PlayerService.instance?.clearQueue() }) {
-                        Icon(painterResource(R.drawable.ic_queue_music), contentDescription = "Clear queue")
+                        Icon(painterResource(R.drawable.ic_queue_music), contentDescription = "Clear queue", tint = tint)
                     }
                 }
             }
@@ -181,7 +172,7 @@ fun AlbumsScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 2.dp),
+                .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -215,7 +206,7 @@ fun AlbumsScreen(
             return@Column
         }
         if (view == Settings.VIEW_GRID) {
-            LazyVerticalGrid(columns = GridCells.Fixed(cols), modifier = Modifier.fillMaxSize()) {
+            LazyVerticalGrid(columns = GridCells.Fixed(cols), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                 gridItems(albums, key = { it.path }) { a ->
                     Column(
                         Modifier
@@ -247,7 +238,7 @@ fun AlbumsScreen(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onOpen(a.path) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Cover(a.coverId, Modifier.size(56.dp), 128)
@@ -298,7 +289,7 @@ fun AlbumScreen(path: String) {
                         )
                     )
                 )
-                .padding(12.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Cover(a.coverId, Modifier.size(88.dp), 512)
@@ -306,9 +297,9 @@ fun AlbumScreen(path: String) {
             Column(Modifier.weight(1f)) {
                 Text(a.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row {
-                    Text(a.artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (a.year.isNotEmpty()) {
-                        Text("  ${a.year}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(a.year, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
@@ -365,9 +356,9 @@ private fun TracksContent() {
                 painterResource(R.drawable.ic_list),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(22.dp)
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text("Sort: ${names.getOrElse(sort) { "Title" }}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text("tap to change", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -437,7 +428,7 @@ private fun SearchSectionHeader(label: String, count: Int, collapsed: Boolean, o
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggle)
-            .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 2.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -493,7 +484,7 @@ fun SearchScreen() {
             onValueChange = { query = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
             singleLine = true,
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
             label = { Text("Search title, artist, album") }
@@ -548,14 +539,14 @@ fun SearchScreen() {
                                         }
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             Text(e.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val sub = listOf(e.artist, e.album).filter { it.isNotEmpty() }.joinToString("  ·  ")
                             if (sub.isNotEmpty()) {
                                 Text(
                                     sub,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -570,14 +561,14 @@ fun SearchScreen() {
                             Modifier
                                 .fillMaxWidth()
                                 .clickable { PlayerService.playRemote(context, g.files, i) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                         ) {
                             Text(f.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val sub = listOf(f.artist, f.album).filter { it.isNotEmpty() }.joinToString("  ·  ")
                             if (sub.isNotEmpty()) {
                                 Text(
                                     sub,
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -693,16 +684,16 @@ fun PlaylistsScreen(onOpen: (String) -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 painterResource(R.drawable.ic_playlist_add),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(24.dp)
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Text("Playlists", style = MaterialTheme.typography.titleMedium)
         }
         if (items.value.isEmpty()) {
@@ -848,11 +839,11 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
-            Modifier.padding(start = 4.dp, bottom = 12.dp),
+            Modifier.padding(start = 14.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
+            Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
             Text("Settings", style = MaterialTheme.typography.titleLarge)
         }
 
@@ -967,7 +958,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Double-press works while OldSchool is open. Hold works anywhere; in Hold mode Android shows an extra remote volume slider in the volume panel.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
             )
         }
 
@@ -998,7 +989,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Bit depth applies from the next track. 24-bit and 32-bit output need Android 12+ and use the DSP pipeline (bit-perfect turns off); dither shapes the rounding noise on 16/24/32-bit output.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 34.dp, top = 2.dp, end = 14.dp, bottom = 4.dp)
+                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
             )
             ToggleRow(R.drawable.ic_tune, "Playback diagnostics (logcat OSAudio)", audioDiag) {
                 audioDiag = it
@@ -1009,7 +1000,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, no EQ or resampling, and media volume at maximum. Below maximum Android attenuates in the mixer; DSP, rate conversion or any attenuation turn it off.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
             )
         }
 
@@ -1017,8 +1008,43 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
             ToggleRow(R.drawable.ic_lock, "Show player on the lock screen", lock) {
                 lock = it
                 Settings.setLockScreen(context, it)
+                PlayerService.instance?.refreshNotification()
+            }
+            if (Build.VERSION.SDK_INT >= 33 && !Settings.notificationPermissionGranted(context)) {
+                ActionRow(R.drawable.ic_lock, "Notifications are off", "Allow notifications so the player can appear on the lock screen") {
+                    context.startActivity(
+                        Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun SmoothSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null
+) {
+    key(valueRange, steps) {
+        val state = rememberSliderState(value, steps, valueRange)
+        LaunchedEffect(value) {
+            if (state.value != value) state.value = value
+        }
+        Slider(
+            state = state,
+            onValueChange = {
+                state.value = it
+                onValueChange(it)
+            },
+            onValueChangeFinished = onValueChangeFinished,
+            modifier = modifier
+        )
     }
 }
 
@@ -1029,7 +1055,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
             title,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+            modifier = Modifier.padding(start = 14.dp, bottom = 6.dp)
         )
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -1048,7 +1074,7 @@ private fun ToggleRow(icon: Int, title: String, checked: Boolean, onChange: (Boo
         Modifier
             .fillMaxWidth()
             .clickable { onChange(!checked) }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -1063,6 +1089,7 @@ private fun ToggleRow(icon: Int, title: String, checked: Boolean, onChange: (Boo
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChoiceRow(icon: Int, title: String, options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -1076,9 +1103,10 @@ private fun ChoiceRow(icon: Int, title: String, options: List<String>, selected:
             Spacer(Modifier.width(12.dp))
             Text(title, style = MaterialTheme.typography.bodyMedium)
         }
-        Row(
-            Modifier.padding(start = 34.dp, top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        FlowRow(
+            Modifier.padding(start = 34.dp, end = 14.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             options.forEachIndexed { i, s ->
                 Chip(s, i == selected) { onSelect(i) }
@@ -1098,7 +1126,7 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1120,13 +1148,13 @@ private fun AccentRow() {
             Text("Accent color", style = MaterialTheme.typography.bodyMedium)
         }
         Row(
-            Modifier.padding(start = 34.dp, top = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.padding(start = 34.dp, top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Theme.accents.forEachIndexed { i, a ->
                 Box(
                     Modifier
-                        .size(32.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(Color(a.color))
                         .semantics { contentDescription = "Accent ${a.name}" }
@@ -1148,9 +1176,17 @@ private fun AccentRow() {
             }
             Box(
                 Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
-                    .background(Color(Theme.customAccent))
+                    .background(
+                        Brush.sweepGradient(
+                            listOf(
+                                Color(0xFFF44336), Color(0xFFFFEB3B), Color(0xFF4CAF50),
+                                Color(0xFF00BCD4), Color(0xFF2196F3), Color(0xFF9C27B0), Color(0xFFF44336)
+                            )
+                        ),
+                        CircleShape
+                    )
                     .semantics { contentDescription = "Accent Custom" }
                     .clickable {
                         Theme.accent = Theme.CUSTOM
@@ -1159,12 +1195,17 @@ private fun AccentRow() {
                 contentAlignment = Alignment.Center
             ) {
                 if (Theme.accent == Theme.CUSTOM) {
-                    Icon(
-                        painterResource(R.drawable.ic_check),
-                        contentDescription = "Selected",
-                        tint = Theme.readableOnColor(Theme.customAccent),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        Modifier.size(18.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_check),
+                            contentDescription = "Selected",
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1207,7 +1248,7 @@ private fun ColorPicker(color: Int, onChange: (Int) -> Unit) {
     fun emit(h: Float, s: Float, v: Float) {
         onChange(android.graphics.Color.HSVToColor(floatArrayOf(h, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
     }
-    Column(Modifier.padding(start = 34.dp, top = 10.dp, end = 14.dp)) {
+    Column(Modifier.padding(start = 34.dp, top = 8.dp, end = 14.dp)) {
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -1366,11 +1407,11 @@ fun DspScreen() {
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
         Row(
-            Modifier.padding(start = 4.dp, bottom = 12.dp),
+            Modifier.padding(start = 14.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(10.dp))
+            Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
             Text("Equalizer & DSP", style = MaterialTheme.typography.titleLarge)
         }
         Section("DSP") {
@@ -1380,18 +1421,18 @@ fun DspScreen() {
             }
             if (profile == null) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().padding(start = 48.dp, top = 4.dp, end = 14.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Preamp", Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
-                    Slider(
+                    SmoothSlider(
                         value = preamp,
                         onValueChange = { preamp = half(it) },
                         onValueChangeFinished = { apply() },
                         valueRange = -12f..12f,
                         modifier = Modifier.weight(1f)
                     )
-                    Text("%+.1f dB".format(preamp), Modifier.width(64.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                    Text("%+.1f dB".format(preamp), Modifier.width(56.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -1409,7 +1450,7 @@ fun DspScreen() {
                 "Uses ReplayGain tags in the files (track or album). Only tracks that carry tags are changed; it forces the DSP path, so bit-perfect turns off.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 34.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
             )
         }
         Section("Crossfeed") {
@@ -1427,7 +1468,7 @@ fun DspScreen() {
                     "Blends each channel a little into the other for a more speaker-like stereo image on headphones. Forces the DSP path.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 34.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                    modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
                 )
             }
         }
@@ -1459,10 +1500,10 @@ fun DspScreen() {
                 }
             }
             if (saved.isNotEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                     Text(
                         "Saved profiles",
-                        Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        Modifier.padding(top = 4.dp, bottom = 2.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1507,7 +1548,6 @@ fun DspScreen() {
                             }
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
                 }
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
@@ -1583,11 +1623,11 @@ fun DspScreen() {
             Section("Equalizer") {
                 for (i in Settings.eqFreqs.indices) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        Modifier.fillMaxWidth().padding(start = 48.dp, top = 4.dp, end = 14.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(freqLabel(Settings.eqFreqs[i]), Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium)
-                        Slider(
+                        Text(freqLabel(Settings.eqFreqs[i]), Modifier.width(48.dp), style = MaterialTheme.typography.bodyMedium)
+                        SmoothSlider(
                             value = gains[i].toFloat(),
                             onValueChange = {
                                 val copy = gains.copyOf()
@@ -1598,25 +1638,25 @@ fun DspScreen() {
                             valueRange = -12f..12f,
                             modifier = Modifier.weight(1f)
                         )
-                        Text("%+.1f".format(gains[i]), Modifier.width(44.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                        Text("%+.1f".format(gains[i]), Modifier.width(56.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
         }
         Section("Output") {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                Modifier.fillMaxWidth().padding(start = 48.dp, top = 4.dp, end = 14.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Balance", Modifier.width(72.dp), style = MaterialTheme.typography.bodyMedium)
-                Slider(
+                SmoothSlider(
                     value = balance,
                     onValueChange = { balance = (it * 10f).roundToInt() / 10f },
                     onValueChangeFinished = { apply() },
                     valueRange = -1f..1f,
                     modifier = Modifier.weight(1f)
                 )
-                Text(balanceText(balance), Modifier.width(48.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+                Text(balanceText(balance), Modifier.width(56.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
             }
             ToggleRow(R.drawable.ic_volume, "Mono", mono) {
                 mono = it
@@ -1736,12 +1776,11 @@ fun NowPlayingScreen() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_STOP) }, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = { PlayerService.command(context, PlayerService.ACTION_STOP) }) {
                 Icon(
                     painterResource(R.drawable.ic_stop),
                     contentDescription = "Stop",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -1776,8 +1815,7 @@ fun NowPlayingScreen() {
                             Icon(
                                 painterResource(R.drawable.ic_close),
                                 contentDescription = "Close graph",
-                                tint = Color(0xCCFFFFFF),
-                                modifier = Modifier.size(18.dp)
+                                tint = Color(0xCCFFFFFF)
                             )
                         }
                     }
@@ -1810,7 +1848,7 @@ fun NowPlayingScreen() {
                 info,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
         val out = outputLabel(PlayerState.outputType, PlayerState.outputName)
@@ -1829,9 +1867,9 @@ fun NowPlayingScreen() {
                         painterResource(R.drawable.ic_volume),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(22.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(12.dp))
                     Text(
                         "Media volume",
                         style = MaterialTheme.typography.labelMedium,
@@ -1846,7 +1884,7 @@ fun NowPlayingScreen() {
                 }
                 val vMin = PlayerState.volumeMin
                 val vMax = PlayerState.volumeMax.coerceAtLeast(vMin + 1)
-                Slider(
+                SmoothSlider(
                     value = PlayerState.volumeIndex.toFloat().coerceIn(vMin.toFloat(), vMax.toFloat()),
                     onValueChange = { PlayerService.setVolume(it.roundToInt()) },
                     valueRange = vMin.toFloat()..vMax.toFloat(),
@@ -1856,7 +1894,7 @@ fun NowPlayingScreen() {
         }
         Spacer(Modifier.height(10.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
-        Slider(
+        SmoothSlider(
             value = (drag ?: PlayerState.position.toFloat()).coerceIn(0f, dur.toFloat()),
             onValueChange = { drag = it },
             valueRange = 0f..dur.toFloat(),
@@ -1908,8 +1946,9 @@ private fun ActionRow(icon: Int, title: String, subtitle: String, onClick: () ->
     Row(
         Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -1939,7 +1978,7 @@ private fun FolderRow(path: String, onRemove: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 48.dp, end = 6.dp),
+            .padding(start = 48.dp, top = 4.dp, end = 14.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -2095,34 +2134,34 @@ private fun TopBarRow(
         Modifier
             .fillMaxWidth()
             .then(if (onMeasured != null) Modifier.onGloballyPositioned { onMeasured(it.size.height) } else Modifier)
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             painterResource(info.first),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp)
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.width(12.dp))
         Text(info.second, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (shown) {
             Box(
-                dragModifier.size(34.dp),
+                dragModifier.size(48.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painterResource(R.drawable.ic_more_vert),
                     contentDescription = "Drag ${info.second}",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(36.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = "Move ${info.second} up", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onUp, enabled = canUp) {
+                Icon(painterResource(R.drawable.ic_arrow_up), contentDescription = "Move ${info.second} up")
             }
-            IconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(36.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Move ${info.second} down", modifier = Modifier.size(18.dp))
+            IconButton(onClick = onDown, enabled = canDown) {
+                Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = "Move ${info.second} down")
             }
         }
         Switch(checked = shown, onCheckedChange = { onToggle() })

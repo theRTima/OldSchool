@@ -248,6 +248,8 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
         val monoOn = core || rgOn
         crossfeed.configure(s.crossfeed.preset, sampleRate)
         if (!s.enabled || !eqActive) {
+            resetArrays(chainsLeft)
+            resetArrays(chainsRight)
             lastChannels = 0
             snap = Snap(emptyArray<Biquad>(), emptyArray<Biquad>(), 1f, gain, 1f, 1f, false, cfOn, stereoOn, monoOn)
             return

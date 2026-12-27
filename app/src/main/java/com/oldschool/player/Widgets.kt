@@ -10,7 +10,6 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Shader
-import android.util.TypedValue
 import android.os.Build
 import android.widget.RemoteViews
 import com.oldschool.engine.Covers
@@ -74,7 +73,7 @@ object Widgets {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_toggle)
         rv.setImageViewResource(
             R.id.widget_toggle_icon,
-            if (PlayerState.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+            if (PlayerState.playing) R.drawable.ic_pause else R.drawable.ic_play
         )
         rv.setOnClickPendingIntent(R.id.widget_toggle_icon, service(ctx, PlayerService.ACTION_TOGGLE, 10))
         for (id in ids) m.updateAppWidget(id, rv)
@@ -88,7 +87,7 @@ object Widgets {
         rv.setTextViewText(R.id.widget_title, t?.title ?: ctx.getString(R.string.app_name))
         rv.setImageViewResource(
             R.id.widget_play,
-            if (PlayerState.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+            if (PlayerState.playing) R.drawable.ic_pause else R.drawable.ic_play
         )
         rv.setOnClickPendingIntent(R.id.widget_prev, service(ctx, PlayerService.ACTION_PREV, 11))
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 12))
@@ -106,7 +105,7 @@ object Widgets {
         rv.setTextViewText(R.id.widget_artist, t?.artist ?: ctx.getString(R.string.widget_idle))
         rv.setImageViewResource(
             R.id.widget_play,
-            if (PlayerState.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+            if (PlayerState.playing) R.drawable.ic_pause else R.drawable.ic_play
         )
         rv.setOnClickPendingIntent(R.id.widget_prev, service(ctx, PlayerService.ACTION_PREV, 16))
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 17))
