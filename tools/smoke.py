@@ -31,7 +31,12 @@ def sh(cmd, timeout=120):
 
 def dump_raw():
     for _ in range(6):
-        out = sh("uiautomator dump /sdcard/ui.xml 2>/dev/null; cat /sdcard/ui.xml")
+        sh("rm -f /sdcard/ui.xml")
+        res = sh("uiautomator dump /sdcard/ui.xml 2>&1")
+        if "dumped" not in res:
+            time.sleep(1)
+            continue
+        out = sh("cat /sdcard/ui.xml")
         i = out.find("<?xml")
         if i < 0:
             time.sleep(1)
@@ -269,7 +274,7 @@ def t_settings():
         tap_scrolled(text=chip)
     for accent in ("Accent Blue", "Accent Green", "Accent Orange"):
         tap_scrolled(desc=accent)
-    for label in ("Volume buttons change track", "Keep audio output alive"):
+    for label in ("Volume buttons", "Keep audio output alive"):
         tap_scrolled(text=label)
         tap_scrolled(text=label)
     for chip in ("One", "Off", "All"):

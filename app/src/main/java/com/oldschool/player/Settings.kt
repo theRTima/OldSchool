@@ -10,6 +10,8 @@ import com.oldschool.engine.BandType
 import com.oldschool.engine.DspSettings
 import com.oldschool.engine.EqBand
 
+data class AutoEqSaved(val name: String, val text: String)
+
 object Settings {
     const val VIEW_LIST = 0
     const val VIEW_GRID = 1
@@ -74,8 +76,21 @@ object Settings {
     fun lockScreen(c: Context) = prefs(c).getBoolean("lockscreen", true)
     fun setLockScreen(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lockscreen", on).apply()
 
-    fun volumeSkip(c: Context) = prefs(c).getBoolean("volume_skip", true)
-    fun setVolumeSkip(c: Context, on: Boolean) = prefs(c).edit().putBoolean("volume_skip", on).apply()
+    const val VOLUME_GESTURE_OFF = 0
+    const val VOLUME_GESTURE_DOUBLE = 1
+    const val VOLUME_GESTURE_HOLD = 2
+
+    fun volumeGesture(c: Context): Int {
+        val p = prefs(c)
+        if (p.contains("volume_gesture")) return p.getInt("volume_gesture", VOLUME_GESTURE_HOLD).coerceIn(0, 2)
+        if (p.contains("volume_skip") && !p.getBoolean("volume_skip", true)) return VOLUME_GESTURE_OFF
+        return VOLUME_GESTURE_HOLD
+    }
+
+    fun setVolumeGesture(c: Context, v: Int) = prefs(c).edit().putInt("volume_gesture", v.coerceIn(0, 2)).apply()
+
+    fun audioDiag(c: Context) = prefs(c).getBoolean("audio_diag", false)
+    fun setAudioDiag(c: Context, on: Boolean) = prefs(c).edit().putBoolean("audio_diag", on).apply()
 
     fun repeat(c: Context) = prefs(c).getInt("repeat", REPEAT_ALL)
     fun setRepeat(c: Context, mode: Int) = prefs(c).edit().putInt("repeat", mode).apply()
@@ -162,19 +177,78 @@ object Settings {
         prefs(c).edit().putString("dsp_gains", a.toString()).apply()
     }
 
-    fun setDspAutoEq(c: Context, name: String, text: String) {
-        prefs(c).edit().putString("dsp_autoeq_name", name).putString("dsp_autoeq_text", text).apply()
+    private fun encodeProfiles(list: List<AutoEqSaved>): String {
+        val a = org.json.JSONArray()
+        for (p in list) {
+            val o = org.json.JSONObject()
+            o.put("name", p.name)
+            o.put("text", p.text)
+            a.put(o)
+        }
+        return a.toString()
     }
 
-    fun clearDspAutoEq(c: Context) {
-        prefs(c).edit().remove("dsp_autoeq_name").remove("dsp_autoeq_text").apply()
+    private fun decodeProfiles(raw: String?): ArrayList<AutoEqSaved> {
+        val out = ArrayList<AutoEqSaved>()
+        if (raw.isNullOrBlank()) return out
+        try {
+            val a = org.json.JSONArray(raw)
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val n = o.optString("name", "")
+                val t = o.optString("text", "")
+                if (n.isNotBlank() && t.isNotBlank()) out.add(AutoEqSaved(n, t))
+            }
+        } catch (e: Exception) {
+        }
+        return out
     }
+
+    private fun migrateLegacyAutoEq(c: Context, list: ArrayList<AutoEqSaved>) {
+        val p = prefs(c)
+        val oldText = p.getString("dsp_autoeq_text", "") ?: ""
+        if (oldText.isBlank()) return
+        val oldName = p.getString("dsp_autoeq_name", "") ?: ""
+        val ed = p.edit().remove("dsp_autoeq_name").remove("dsp_autoeq_text")
+        if (oldName.isNotBlank() && list.none { it.name == oldName }) {
+            list.add(0, AutoEqSaved(oldName, oldText))
+            ed.putString("dsp_autoeq_profiles", encodeProfiles(list))
+            if ((p.getString("dsp_autoeq_active", "") ?: "").isBlank()) ed.putString("dsp_autoeq_active", oldName)
+        }
+        ed.apply()
+    }
+
+    fun dspAutoEqProfiles(c: Context): List<AutoEqSaved> {
+        val list = decodeProfiles(prefs(c).getString("dsp_autoeq_profiles", null))
+        migrateLegacyAutoEq(c, list)
+        return list
+    }
+
+    fun saveDspAutoEq(c: Context, name: String, text: String) {
+        val list = dspAutoEqProfiles(c).filter { it.name != name }.toMutableList()
+        list.add(0, AutoEqSaved(name, text))
+        prefs(c).edit().putString("dsp_autoeq_profiles", encodeProfiles(list)).putString("dsp_autoeq_active", name).apply()
+    }
+
+    fun setDspAutoEqActive(c: Context, name: String) {
+        if (name.isBlank()) prefs(c).edit().remove("dsp_autoeq_active").apply()
+        else prefs(c).edit().putString("dsp_autoeq_active", name).apply()
+    }
+
+    fun removeDspAutoEq(c: Context, name: String) {
+        val list = dspAutoEqProfiles(c).filter { it.name != name }
+        val ed = prefs(c).edit().putString("dsp_autoeq_profiles", encodeProfiles(list))
+        if (dspAutoEqActiveName(c) == name) ed.remove("dsp_autoeq_active")
+        ed.apply()
+    }
+
+    fun dspAutoEqActiveName(c: Context): String = prefs(c).getString("dsp_autoeq_active", "") ?: ""
 
     fun dspAutoEqProfile(c: Context): AutoEqProfile? {
-        val text = prefs(c).getString("dsp_autoeq_text", "") ?: ""
-        if (text.isBlank()) return null
-        val name = prefs(c).getString("dsp_autoeq_name", "") ?: ""
-        return AutoEq.parseProfile(name, text)
+        val active = dspAutoEqActiveName(c)
+        if (active.isBlank()) return null
+        val saved = dspAutoEqProfiles(c).firstOrNull { it.name == active } ?: return null
+        return AutoEq.parseProfile(saved.name, saved.text)
     }
 
     fun dspSettings(c: Context): DspSettings {

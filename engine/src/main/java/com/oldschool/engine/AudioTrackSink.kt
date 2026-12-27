@@ -9,7 +9,31 @@ class AudioTrackSink(
     val track: AudioTrack
 ) : Sink {
 
-    override fun write(buffer: ByteArray, offset: Int, size: Int): Int = track.write(buffer, offset, size, AudioTrack.WRITE_NON_BLOCKING)
+    override fun write(buffer: ByteArray, offset: Int, size: Int): Int = track.write(buffer, offset, size, AudioTrack.WRITE_BLOCKING)
+
+    override fun underruns(): Int {
+        return try {
+            track.underrunCount
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    override fun bufferFrames(): Int {
+        return try {
+            track.bufferSizeInFrames
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    fun performanceMode(): Int {
+        return try {
+            track.performanceMode
+        } catch (e: Exception) {
+            -1
+        }
+    }
 
     override fun framesPlayed(): Long {
         return try {

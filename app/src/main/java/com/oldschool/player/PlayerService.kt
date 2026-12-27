@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
@@ -42,6 +43,11 @@ class PlayerService : Service() {
             val svc = instance ?: return
             svc.player.setDsp(Settings.dspSettings(ctx))
             svc.publish()
+        }
+
+        fun updateDiag(ctx: android.content.Context) {
+            val svc = instance ?: return
+            svc.player.diagnostics = Settings.audioDiag(ctx) || (svc.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         }
 
         fun setVisualizer(on: Boolean) {
@@ -163,6 +169,9 @@ class PlayerService : Service() {
     private var cover: Bitmap? = null
     private var coverFor: Long = -1
     private var volumeSkip: VolumeSkip? = null
+    private var volumeKeys: VolumeKeys? = null
+    private var appliedGesture = -1
+    private val queueLock = Any()
     private var focusRequest: AudioFocusRequest? = null
     private var remoteVolume: VolumeProviderCompat? = null
     private var usbReceiver: BroadcastReceiver? = null
@@ -213,11 +222,17 @@ class PlayerService : Service() {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             registerReceiver(noisyReceiver, filter)
         }
-        volumeSkip = VolumeSkip(this, audioManager)
-        volumeSkip?.start()
+        if (VolumeKeys.remoteEligible()) {
+            volumeKeys = VolumeKeys(this, audioManager) { dir -> if (dir > 0) next() else prev() }
+            volumeKeys?.attach()
+        } else {
+            volumeSkip = VolumeSkip(this, audioManager)
+            volumeSkip?.start()
+        }
         registerUsbReceiver()
         Library.applyFolders(Settings.folders(this))
         player.audioManager = audioManager
+        player.diagnostics = Settings.audioDiag(this) || (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         player.setDsp(Settings.dspSettings(this))
         player.nextProvider = { file -> nextForOnMain(file) }
         player.listener = object : Player.Listener {
@@ -236,6 +251,10 @@ class PlayerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!foregrounded) {
+            startForeground(NOTIF_ID, buildNotification())
+            foregrounded = true
+        }
         if (intent != null) {
             when (intent.action) {
                 ACTION_PLAY -> {
@@ -263,10 +282,6 @@ class PlayerService : Service() {
                 ACTION_STOP -> stopPlayback()
             }
         }
-        if (!foregrounded) {
-            startForeground(NOTIF_ID, buildNotification())
-            foregrounded = true
-        }
         return START_NOT_STICKY
     }
 
@@ -287,6 +302,7 @@ class PlayerService : Service() {
         }
         usbReceiver = null
         volumeSkip?.stop()
+        volumeKeys?.detach()
         releaseWakeLock()
         session.isActive = false
         session.release()
@@ -362,21 +378,9 @@ class PlayerService : Service() {
 
     private fun nextForOnMain(file: AudioFile): AudioFile? {
         if (Looper.myLooper() == Looper.getMainLooper()) return nextFor(file)
-        var result: AudioFile? = null
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val posted = handler.post {
-            try {
-                result = nextFor(file)
-            } finally {
-                latch.countDown()
-            }
-        }
-        if (!posted) return null
-        try {
-            latch.await(400, java.util.concurrent.TimeUnit.MILLISECONDS)
-        } catch (e: InterruptedException) {
-        }
-        return result
+        val next = synchronized(queueLock) { nextFor(file) }
+        handler.post { PlayerState.queueSize = queue.size }
+        return next
     }
 
     private fun onStarted(file: AudioFile, rate: Int) {
@@ -386,7 +390,7 @@ class PlayerService : Service() {
         val found = playlist.indexOfFirst { it.path == file.path }
         if (found >= 0) index = found
         keepAliveIfNeeded()
-        if (player.isPlaying()) acquireWakeLock()
+        acquireWakeLock()
         updateSession(file)
         publish()
         saveSession()
@@ -689,14 +693,24 @@ class PlayerService : Service() {
             session.setPlaybackToRemote(vp)
             applyGain(gain)
         } else {
-            if (remoteVolume != null) {
-                remoteVolume = null
-                session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
-            }
+            if (remoteVolume != null) remoteVolume = null
             player.setGain(1f)
             PlayerState.gain = 100
             restoreStreamVolume(prefs)
+            val gesture = Settings.volumeGesture(this)
+            appliedGesture = gesture
+            val vk = volumeKeys
+            if (vk != null && gesture != Settings.VOLUME_GESTURE_OFF) {
+                vk.syncNow()
+                session.setPlaybackToRemote(vk.provider)
+            } else {
+                session.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
+            }
         }
+    }
+
+    fun refreshVolumeControl() {
+        updateVolumeControl()
     }
 
     private fun applyGainStep(step: Int) {
@@ -756,7 +770,7 @@ class PlayerService : Service() {
         PlayerState.dspActive = player.isDspActive()
         PlayerState.outputType = player.outputType
         PlayerState.outputName = player.outputName
-        if (usbRouteActive() != usbGain) updateVolumeControl()
+        if (usbRouteActive() != usbGain || Settings.volumeGesture(this) != appliedGesture) updateVolumeControl()
         session.setPlaybackState(
             PlaybackStateCompat.Builder()
                 .setActions(

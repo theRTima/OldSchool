@@ -196,6 +196,7 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
     }
 
     fun setSettings(s: DspSettings) {
+        if (s !== current && s == current) return
         val bands = s.bands.toList()
         if (s === current && bands == bandSpec) return
         current = s

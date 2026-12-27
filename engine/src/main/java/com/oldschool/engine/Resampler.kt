@@ -16,7 +16,9 @@ class Resampler(val inRate: Int, val outRate: Int, val channels: Int) {
     val ratio: Double = outRate.toDouble() / inRate.toDouble()
     private val taps: Int = if (inRate == outRate) 0 else chooseTaps()
     private val half: Int = taps / 2
-    private val coefficients: FloatArray = buildCoefficients()
+    private val phaseScale: Double = PHASES.toDouble() / outRate.toDouble()
+    private val coefficients: FloatArray =
+        if (inRate == outRate) FloatArray(0) else TABLE_CACHE.getOrPut(tableKey(inRate, outRate, taps)) { buildCoefficients() }
     private var pending: FloatArray = FloatArray(channels * (maxOf(taps, 16) + 16))
     private var pendingFrames = 0
     private var bufferStart = 0L
@@ -145,29 +147,59 @@ class Resampler(val inRate: Int, val outRate: Int, val channels: Int) {
     private fun renderFrame(frame: Long, output: FloatArray, offset: Int) {
         val numerator = frame * inRate.toLong()
         val base = numerator / outRate.toLong()
-        val remainder = numerator % outRate.toLong()
-        val frac = remainder.toDouble() / outRate.toDouble()
-        val phasePosition = frac * PHASES.toDouble()
+        val remainder = numerator - base * outRate.toLong()
+        val phasePosition = remainder * phaseScale
         var phase = phasePosition.toInt()
         if (phase >= PHASES) phase = PHASES - 1
         if (phase < 0) phase = 0
-        val alpha = (phasePosition - phase).coerceIn(0.0, 1.0)
+        val alpha = (phasePosition - phase).toFloat()
         val phaseBase = phase * taps
-        val nextBase = (phase + 1) * taps
-        for (channel in 0 until channels) output[offset + channel] = 0f
         val firstTap = base - half.toLong() + 1L
         val bufferEnd = bufferStart + pendingFrames.toLong()
-        for (tap in 0 until taps) {
-            val index = firstTap + tap.toLong()
-            if (index >= bufferStart && index < bufferEnd) {
-                val sampleBase = (index - bufferStart).toInt() * channels
-                val first = coefficients[phaseBase + tap].toDouble()
-                val second = coefficients[nextBase + tap].toDouble()
-                val coefficient = (first + (second - first) * alpha).toFloat()
-                for (channel in 0 until channels) {
-                    output[offset + channel] += pending[sampleBase + channel] * coefficient
-                }
+        var lo = firstTap
+        if (lo < bufferStart) lo = bufferStart
+        var hi = firstTap + taps.toLong()
+        if (hi > bufferEnd) hi = bufferEnd
+        if (hi <= lo) {
+            if (channels == 2) {
+                output[offset] = 0f
+                output[offset + 1] = 0f
+            } else {
+                output[offset] = 0f
             }
+            return
+        }
+        val startTap = (lo - firstTap).toInt()
+        val stopTap = (hi - firstTap).toInt()
+        val coeff = coefficients
+        val pend = pending
+        var s = (lo - bufferStart).toInt() * channels
+        var ci = phaseBase + startTap
+        if (channels == 2) {
+            var l = 0f
+            var r = 0f
+            var tap = startTap
+            while (tap < stopTap) {
+                val c = coeff[ci] + (coeff[ci + taps] - coeff[ci]) * alpha
+                l += pend[s] * c
+                r += pend[s + 1] * c
+                s += 2
+                ci++
+                tap++
+            }
+            output[offset] = l
+            output[offset + 1] = r
+        } else {
+            var m = 0f
+            var tap = startTap
+            while (tap < stopTap) {
+                val c = coeff[ci] + (coeff[ci + taps] - coeff[ci]) * alpha
+                m += pend[s] * c
+                s += 1
+                ci++
+                tap++
+            }
+            output[offset] = m
         }
     }
 
@@ -195,6 +227,10 @@ class Resampler(val inRate: Int, val outRate: Int, val channels: Int) {
         private const val PHASES = 512
         private const val KAISER_BETA = 8.0
         private const val CUTOFF_SCALE = 0.94
+        private val TABLE_CACHE = java.util.concurrent.ConcurrentHashMap<Long, FloatArray>()
+
+        private fun tableKey(inRate: Int, outRate: Int, taps: Int): Long =
+            (inRate.toLong() shl 42) xor (outRate.toLong() shl 22) xor taps.toLong()
 
         private fun besselI0(x: Double): Double {
             val half = x * 0.5

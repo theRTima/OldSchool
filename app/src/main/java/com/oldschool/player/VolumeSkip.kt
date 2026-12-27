@@ -56,7 +56,7 @@ class VolumeSkip(private val ctx: Context, private val audioManager: AudioManage
     }
 
     private fun active(): Boolean {
-        if (!Settings.volumeSkip(ctx)) return false
+        if (Settings.volumeGesture(ctx) != Settings.VOLUME_GESTURE_HOLD) return false
         if (PlayerService.instance == null) return false
         if (!PlayerState.playing) return false
         val pm = ctx.getSystemService(PowerManager::class.java)

@@ -63,6 +63,9 @@ class Player {
     @Volatile
     var visualizerEnabled = false
 
+    @Volatile
+    var diagnostics = false
+
     private val bands = FloatArray(Spectrum.BANDS)
 
     fun spectrum(): FloatArray = bands
@@ -219,7 +222,7 @@ class Player {
         }
         if (w != null && w !== Thread.currentThread()) {
             try {
-                w.join(40)
+                w.join(500)
             } catch (e: InterruptedException) {
             }
         }
@@ -276,20 +279,93 @@ class Player {
             }
             headBase = 0L
             var bytesWritten = 0L
+            var lastLogNs = 0L
+            var lastUnderruns = -1
+            var decodeNs = 0L
+            var renderNs = 0L
+            var writeNs = 0L
+            var maxGapNs = 0L
+            var lastWriteNs = 0L
+            var polls = 0
+            var maxSliceNs = 0L
+            var minLeadMs = Double.MAX_VALUE
+            fun audioSec(): Double = bytesWritten / (rend.frameBytes.toDouble() * outFormat.sampleRate)
+            fun diagNow(force: Boolean = false) {
+                if (!diagnostics) return
+                val nowNs = System.nanoTime()
+                if (!force && nowNs - lastLogNs < 5_000_000_000L) return
+                val window = if (lastLogNs == 0L) 1.0 else (nowNs - lastLogNs) / 1e9
+                lastLogNs = nowNs
+                val ur = created.underruns()
+                val first = lastUnderruns < 0
+                val lead = if (minLeadMs == Double.MAX_VALUE) 0.0 else minLeadMs
+                android.util.Log.i(
+                    "OSAudio",
+                    "t=" + "%.0f".format(audioSec()) + "s rate=" + outFormat.sampleRate + " ch=" + outFormat.channels +
+                        " path=" + (if (rend.nativePath) "raw" else "conv") + " dsp=" + rend.dspActive +
+                        " underruns=" + ur + "(+" + (if (first) 0 else ur - lastUnderruns) + ")" +
+                        " buf=" + created.bufferFrames() + "(" + "%.0f".format(created.bufferFrames() * 1000.0 / outFormat.sampleRate) + "ms)" +
+                        " perf=" + created.performanceMode() +
+                        " nice=" + android.os.Process.getThreadPriority(android.os.Process.myTid()) +
+                        " decode=" + "%.0f".format(decodeNs / 1e6 / window) + "ms/s" +
+                        " render=" + "%.0f".format(renderNs / 1e6 / window) + "ms/s" +
+                        " write=" + "%.0f".format(writeNs / 1e6 / window) + "ms/s" +
+                        " maxSlice=" + "%.1f".format(maxSliceNs / 1e6) + "ms" +
+                        " maxGap=" + "%.0f".format(maxGapNs / 1e6) + "ms polls=" + polls +
+                        " leadMin=" + "%.0f".format(lead) + "ms"
+                )
+                if (!first && ur > lastUnderruns) {
+                    android.util.Log.w(
+                        "OSAudio",
+                        "UNDERRUN at t=" + "%.1f".format(audioSec()) + "s delta=" + (ur - lastUnderruns) +
+                            " path=" + (if (rend.nativePath) "raw" else "conv") +
+                            " render=" + "%.0f".format(renderNs / 1e6 / window) + "ms/s"
+                    )
+                }
+                lastUnderruns = ur
+                decodeNs = 0
+                renderNs = 0
+                writeNs = 0
+                maxGapNs = 0
+                polls = 0
+                maxSliceNs = 0
+                minLeadMs = Double.MAX_VALUE
+            }
+            if (diagnostics) {
+                android.util.Log.i(
+                    "OSAudio",
+                    "start rate=" + outFormat.sampleRate + " ch=" + outFormat.channels +
+                        " buf=" + created.bufferFrames() + "(" + "%.0f".format(created.bufferFrames() * 1000.0 / outFormat.sampleRate) + "ms)" +
+                        " perf=" + created.performanceMode() + " nice=" + android.os.Process.getThreadPriority(android.os.Process.myTid())
+                )
+            }
             if (!paused0) {
                 if (cancelled()) return
                 playing = true
                 created.play()
                 fade(created, 0f, gain, FADE_IN_STEPS, FADE_IN_STEP_MS)
+                diagNow(true)
             }
             bindRouting(created)
             fun flushPending() {
                 while (rend.hasPending() && !cancelled() && seekRequest.get() < 0) {
+                    val tw = System.nanoTime()
                     val w = rend.writePending(created, sliceMax)
+                    if (diagnostics) {
+                        writeNs += System.nanoTime() - tw
+                        val leadMs = ((bytesWritten / rend.frameBytes) - created.framesPlayed()) * 1000.0 / outFormat.sampleRate
+                        if (leadMs < minLeadMs) minLeadMs = leadMs
+                    }
                     if (w < 0) throw IllegalStateException("Audio write failed " + w)
                     if (w > 0) {
                         bytesWritten += w
+                        if (diagnostics) {
+                            val nowNs = System.nanoTime()
+                            if (lastWriteNs != 0L && nowNs - lastWriteNs > maxGapNs) maxGapNs = nowNs - lastWriteNs
+                            lastWriteNs = nowNs
+                        }
                     } else {
+                        if (diagnostics) polls++
                         Thread.sleep(if (playing) 10L else 20L)
                     }
                 }
@@ -326,7 +402,10 @@ class Player {
                     pending = CONSUMED
                     v
                 } else {
-                    d.read(raw)
+                    val td = System.nanoTime()
+                    val v = d.read(raw)
+                    if (diagnostics) decodeNs += System.nanoTime() - td
+                    v
                 }
                 if (n > 0 && visualizerEnabled) {
                     try {
@@ -393,8 +472,15 @@ class Player {
                     rend.dspSettings = dspSettings
                     rend.refreshActive()
                     dspActiveFlag = rend.dspActive
+                    val tr = System.nanoTime()
                     rend.processInput(srcFormat, raw, off, step)
+                    if (diagnostics) {
+                        val trd = System.nanoTime() - tr
+                        renderNs += trd
+                        if (trd > maxSliceNs) maxSliceNs = trd
+                    }
                     flushPending()
+                    if (diagnostics) diagNow()
                     off += step
                 }
                 if (cancelled()) break

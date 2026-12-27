@@ -20,4 +20,8 @@ interface Sink {
     fun release()
 
     fun setVolume(v: Float)
+
+    fun underruns(): Int = 0
+
+    fun bufferFrames(): Int = 0
 }

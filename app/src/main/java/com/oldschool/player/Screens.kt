@@ -786,7 +786,8 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
     var cols by remember { mutableStateOf(Settings.gridCols(context)) }
     var lock by remember { mutableStateOf(Settings.lockScreen(context)) }
     var repeat by remember { mutableStateOf(Settings.repeat(context)) }
-    var volSkip by remember { mutableStateOf(Settings.volumeSkip(context)) }
+    var volGesture by remember { mutableStateOf(Settings.volumeGesture(context)) }
+    var audioDiag by remember { mutableStateOf(Settings.audioDiag(context)) }
     var keepAlive by remember { mutableStateOf(Settings.keepAlive(context)) }
     var folders by remember { mutableStateOf(Settings.folders(context)) }
     var bar by remember { mutableStateOf(Settings.topBar(context)) }
@@ -947,9 +948,10 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 repeat = i
                 Settings.setRepeat(context, i)
             }
-            ToggleRow(R.drawable.ic_volume, "Hold volume buttons to change track", volSkip) {
-                volSkip = it
-                Settings.setVolumeSkip(context, it)
+            ChoiceRow(R.drawable.ic_volume, "Volume buttons", listOf("Off", "Double-press", "Hold"), volGesture) { i ->
+                volGesture = i
+                Settings.setVolumeGesture(context, i)
+                PlayerService.instance?.refreshVolumeControl()
             }
         }
 
@@ -960,6 +962,11 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
             ToggleRow(R.drawable.ic_power, "Keep audio output alive", keepAlive) {
                 keepAlive = it
                 Settings.setKeepAlive(context, it)
+            }
+            ToggleRow(R.drawable.ic_tune, "Playback diagnostics (logcat OSAudio)", audioDiag) {
+                audioDiag = it
+                Settings.setAudioDiag(context, it)
+                PlayerService.updateDiag(context)
             }
             Text(
                 "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, with no EQ or resampling. Enabling DSP, software volume changes or rate conversion turn it off.",
@@ -1116,6 +1123,7 @@ fun DspScreen() {
     var mono by remember { mutableStateOf(Settings.dspMono(context)) }
     var gains by remember { mutableStateOf(Settings.dspGains(context)) }
     var profile by remember { mutableStateOf(Settings.dspAutoEqProfile(context)) }
+    var saved by remember { mutableStateOf(Settings.dspAutoEqProfiles(context)) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<AutoEqEntry>>(emptyList()) }
     var status by remember { mutableStateOf("") }
@@ -1172,7 +1180,7 @@ fun DspScreen() {
                             err = "Could not parse preset"
                             null
                         } else {
-                            Settings.setDspAutoEq(context, e.name, text)
+                            Settings.saveDspAutoEq(context, e.name, text)
                             PlayerService.updateDsp(context)
                             p
                         }
@@ -1186,6 +1194,7 @@ fun DspScreen() {
             }
             if (applied != null) {
                 profile = applied
+                saved = Settings.dspAutoEqProfiles(context)
                 results = emptyList()
                 searched = false
                 status = ""
@@ -1251,75 +1260,131 @@ fun DspScreen() {
                         )
                     }
                     TextButton(onClick = {
-                        Settings.clearDspAutoEq(context)
+                        Settings.setDspAutoEqActive(context, "")
                         profile = null
-                        results = emptyList()
-                        searched = false
-                        status = ""
                         PlayerService.updateDsp(context)
                     }) {
-                        Text("Remove profile")
+                        Text("Deactivate")
                     }
                 }
-            } else {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            placeholder = { Text("Headphone model") },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(enabled = !busy && query.trim().length >= 2, onClick = { search() }) {
-                            Text("Search")
-                        }
-                    }
-                    if (query.isNotEmpty() && query.trim().length < 2) {
-                        Text(
-                            "Type at least 2 characters",
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (status.isNotEmpty()) {
-                        Text(
-                            status,
-                            Modifier.padding(top = 6.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    for (e in results) {
+            }
+            if (saved.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+                    Text(
+                        "Saved profiles",
+                        Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    for (item in saved) {
                         Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !busy) { download(e) }
-                                .padding(vertical = 8.dp),
+                            Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(e.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        if (Settings.dspAutoEqActiveName(context) != item.name) {
+                                            Settings.setDspAutoEqActive(context, item.name)
+                                            profile = AutoEq.parseProfile(item.name, item.text)
+                                            PlayerService.updateDsp(context)
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp)
+                            ) {
                                 Text(
-                                    if (e.rig.isEmpty()) e.source else e.source + " · " + e.rig,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    item.name,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (p != null && p.name == item.name) {
+                                    Text(
+                                        "Active",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            TextButton(onClick = {
+                                Settings.removeDspAutoEq(context, item.name)
+                                saved = Settings.dspAutoEqProfiles(context)
+                                profile = Settings.dspAutoEqProfile(context)
+                                PlayerService.updateDsp(context)
+                            }) {
+                                Text("Delete")
                             }
                         }
                     }
-                    if (searched && results.isNotEmpty()) {
-                        Text(
-                            "Tap a result to download and apply",
-                            Modifier.padding(top = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
+                if (saved.isEmpty()) {
+                    Text(
+                        "Find AutoEQ profiles for your headphones, download them and switch between saved ones anytime.",
+                        Modifier.padding(bottom = 8.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        placeholder = { Text("Headphone model") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(enabled = !busy && query.trim().length >= 2, onClick = { search() }) {
+                        Text("Search")
                     }
+                }
+                if (query.isNotEmpty() && query.trim().length < 2) {
+                    Text(
+                        "Type at least 2 characters",
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (status.isNotEmpty()) {
+                    Text(
+                        status,
+                        Modifier.padding(top = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                for (e in results) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !busy) { download(e) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(e.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (e.rig.isEmpty()) e.source else e.source + " · " + e.rig,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (searched && results.isNotEmpty()) {
+                    Text(
+                        "Tap a result to download and save it",
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
