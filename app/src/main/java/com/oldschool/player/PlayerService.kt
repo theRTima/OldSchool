@@ -637,6 +637,7 @@ class PlayerService : Service() {
 
     fun seekTo(ms: Int) {
         player.seekTo(ms)
+        publish()
     }
 
     fun enqueueItem(t: AudioFile, next: Boolean) {
@@ -726,9 +727,23 @@ class PlayerService : Service() {
             PlayerState.volumeMax = max
             PlayerState.volumeIndex = idx
             PlayerState.volumeDb = volumeDbFor(min, max, idx)
-            PlayerState.bitPerfect = player.isBitPerfect() && idx >= max
+            refreshBitPerfect()
         } catch (e: Exception) {
         }
+    }
+
+    private fun refreshBitPerfect() {
+        PlayerState.bitPerfect = player.isBitPerfect() &&
+            PlayerState.volumeIndex >= PlayerState.volumeMax &&
+            !lossyRoute(player.outputType)
+    }
+
+    private fun lossyRoute(type: Int): Boolean {
+        return type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+            type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+            type == AudioDeviceInfo.TYPE_BLE_SPEAKER ||
+            type == AudioDeviceInfo.TYPE_BLE_BROADCAST
     }
 
     private fun volumeDbFor(min: Int, max: Int, idx: Int): Float {
@@ -805,10 +820,10 @@ class PlayerService : Service() {
             -1
         }
         if (idxNow >= 0 && idxNow != PlayerState.volumeIndex) syncVolume()
-        PlayerState.bitPerfect = player.isBitPerfect() && PlayerState.volumeIndex >= PlayerState.volumeMax
-        PlayerState.dspActive = player.isDspActive()
         PlayerState.outputType = player.outputType
         PlayerState.outputName = player.outputName
+        refreshBitPerfect()
+        PlayerState.dspActive = player.isDspActive()
         if (usbRouteActive() != lastUsb || Settings.volumeGesture(this) != appliedGesture) updateVolumeControl()
         session.setPlaybackState(
             PlaybackStateCompat.Builder()

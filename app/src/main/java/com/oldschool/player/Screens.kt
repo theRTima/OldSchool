@@ -955,7 +955,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 PlayerService.instance?.refreshVolumeControl()
             }
             Text(
-                "Double-press works while OldSchool is open. Hold works anywhere; in Hold mode Android shows an extra remote volume slider in the volume panel.",
+                "Double-press works while OldSchool is open. Hold works anywhere (with a USB DAC connected the keys change media volume instead); in Hold mode Android shows an extra remote volume slider in the volume panel.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
@@ -986,7 +986,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 PlayerService.updateDsp(context)
             }
             Text(
-                "Bit depth applies from the next track. 24-bit and 32-bit output need Android 12+ and use the DSP pipeline (bit-perfect turns off); dither shapes the rounding noise on 16/24/32-bit output.",
+                "Bit depth applies when the next track starts; dither changes take effect right away. 24-bit and 32-bit output need Android 12+ and use the DSP pipeline (bit-perfect turns off); dither shapes the rounding noise on 16/24/32-bit output.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
@@ -997,7 +997,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 PlayerService.updateDiag(context)
             }
             Text(
-                "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, no EQ or resampling, and media volume at maximum. Below maximum Android attenuates in the mixer; DSP, rate conversion or any attenuation turn it off.",
+                "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, no EQ, ReplayGain or resampling, media volume at maximum, and a wired or USB output. Below maximum Android attenuates in the mixer; DSP, rate conversion, 24/32-bit output, Bluetooth or any attenuation turn it off.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
@@ -1447,7 +1447,7 @@ fun DspScreen() {
                 apply()
             }
             Text(
-                "Uses ReplayGain tags in the files (track or album). Only tracks that carry tags are changed; it forces the DSP path, so bit-perfect turns off.",
+                "Uses ReplayGain tags in local files (track or album). Only tracks with a non-zero tag are changed; those use the DSP path, so bit-perfect turns off.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
@@ -1465,7 +1465,7 @@ fun DspScreen() {
                     apply()
                 }
                 Text(
-                    "Blends each channel a little into the other for a more speaker-like stereo image on headphones. Forces the DSP path.",
+                    "Blends each channel a little into the other for a more speaker-like stereo image on headphones. Stereo only; affected tracks use the DSP path.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)

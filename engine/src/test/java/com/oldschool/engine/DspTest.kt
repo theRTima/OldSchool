@@ -663,6 +663,40 @@ class DspTest {
     }
 
     @Test
+    fun replayGainBoostBeyondTwelveDecibels() {
+        val dsp = Dsp(44100, DspSettings(replayGainDb = 15.0))
+        val buf = floatArrayOf(0.1f, 0.1f)
+        dsp.process(buf, 1, 2)
+        assertEquals(0.5623f, buf[0], 1e-3f)
+    }
+
+    @Test
+    fun balanceIgnoredWhenMono() {
+        val dsp = Dsp(44100, DspSettings(enabled = true, mono = true, balance = 1.0))
+        val buf = floatArrayOf(1f, 1f)
+        dsp.process(buf, 1, 2)
+        assertEquals(1f, buf[0], 1e-4f)
+        assertEquals(1f, buf[1], 1e-4f)
+    }
+
+    @Test
+    fun crossfeedReenableStartsClean() {
+        val cf = CrossfeedSettings(enabled = true, preset = CrossfeedPreset.HIGH)
+        val dsp = Dsp(44100, DspSettings(crossfeed = cf))
+        val n = 512
+        val buf = FloatArray(n * 2) { i -> if (i % 2 == 0) 0.8f else 0f }
+        dsp.process(buf, n, 2)
+        dsp.setSettings(DspSettings(crossfeed = CrossfeedSettings(false, CrossfeedPreset.HIGH)))
+        dsp.process(FloatArray(64), 32, 2)
+        dsp.setSettings(DspSettings(crossfeed = cf))
+        val zero = FloatArray(64)
+        dsp.process(zero, 32, 2)
+        var maxAbs = 0f
+        for (v in zero) if (kotlin.math.abs(v) > maxAbs) maxAbs = kotlin.math.abs(v)
+        assertEquals(0f, maxAbs, 1e-6f)
+    }
+
+    @Test
     fun crossfeedToggleResetsOnReset() {
         val cf = CrossfeedSettings(enabled = true, preset = CrossfeedPreset.HIGH)
         val dsp = Dsp(48000, DspSettings(crossfeed = cf))

@@ -27,9 +27,12 @@ class Player {
     @Volatile
     private var dspActiveFlag = false
 
-    fun isBitPerfect(): Boolean = trackNative && !dspActiveFlag
+    @Volatile
+    private var dspDirty = false
 
-    fun isDspActive(): Boolean = dspActiveFlag
+    fun isBitPerfect(): Boolean = trackNative && !dspActiveFlag && !dspDirty
+
+    fun isDspActive(): Boolean = dspActiveFlag || dspDirty
 
     @Volatile
     var outputType: Int = -1
@@ -57,6 +60,7 @@ class Player {
     private var dspSettings = DspSettings()
 
     fun setDsp(s: DspSettings) {
+        if (dspSettings != s) dspDirty = true
         dspSettings = s
     }
 
@@ -70,6 +74,7 @@ class Player {
     private var replayGainConfig = ReplayGainConfig()
 
     fun setReplayGain(cfg: ReplayGainConfig) {
+        if (replayGainConfig != cfg) dspDirty = true
         replayGainConfig = cfg
     }
 
@@ -415,6 +420,7 @@ class Player {
                 if (!cancelled() && seekRequest.get() < 0) {
                     trackNative = rend.nativePath
                     dspActiveFlag = rend.dspActive
+                    dspDirty = false
                 }
             }
             var pending = primed
@@ -462,6 +468,7 @@ class Player {
                     if (seekRequest.get() >= 0) continue
                     refreshTrackDsp()
                     rend.dspSettings = trackDsp
+                    rend.ditherEnabled = ditherEnabled
                     rend.refreshActive()
                     rend.endTrack()
                     flushPending()
@@ -496,6 +503,12 @@ class Player {
                         nextDecoder.close()
                         break
                     }
+                    val nextChannels = if (nextDecoder.channels == 1) 1 else 2
+                    if (nextChannels != outFormat.channels || chooseEncoding(outputBits) != outFormat.encoding) {
+                        nextDecoder.close()
+                        if (!cancelled()) fadeOutAndWait(created)
+                        break
+                    }
                     d.close()
                     dec = nextDecoder
                     current = next
@@ -505,6 +518,7 @@ class Player {
                     rgCfg = replayGainConfig
                     trackDsp = dspBase.copy(replayGainDb = ReplayGain.gainDb(tags, rgCfg))
                     rend.dspSettings = trackDsp
+                    rend.ditherEnabled = ditherEnabled
                     rend.beginTrack()
                     trackNative = false
                     dspActiveFlag = false
@@ -520,6 +534,7 @@ class Player {
                     val step = minOf(n - off, INPUT_SLICE)
                     refreshTrackDsp()
                     rend.dspSettings = trackDsp
+                    rend.ditherEnabled = ditherEnabled
                     rend.refreshActive()
                     dspActiveFlag = rend.dspActive
                     val tr = System.nanoTime()
@@ -552,6 +567,7 @@ class Player {
                 cancelFades()
                 trackNative = false
                 dspActiveFlag = false
+                dspDirty = false
                 playing = false
             }
             if (s != null) {

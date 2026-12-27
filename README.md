@@ -47,11 +47,12 @@ untouched unless you ask for otherwise. The player for the old Android 2.3.6 pho
 - Crossfeed for headphones: three amounts (Low, Medium, High) of BS2B-style channel blending for
   a more speaker-like stereo image.
 - Output depth: 16-bit by default; 24-bit or 32-bit packed output with TPDF dither on Android
-  12+ for the DSP/resampled path. Changes apply from the next track.
+  12+ for the DSP/resampled path. Bit depth applies when the next track starts; dither applies
+  immediately.
 - Bit-perfect indicator: lights up when the track reaches the output untouched — native 16-bit
-  PCM at the file's own sample rate and channels, no EQ or resampling, and media volume at
-  maximum. Below maximum Android attenuates in the mixer; DSP, ReplayGain, crossfeed, rate
-  conversion, 24/32-bit output or any attenuation turn it off.
+  PCM at the file's own sample rate and channels, no EQ, ReplayGain or resampling, media volume
+  at maximum, and a wired or USB output. Below maximum Android attenuates in the mixer; DSP,
+  rate conversion, 24/32-bit output, Bluetooth or any attenuation turn it off.
 - DSD: DSF (DSD64) files decode in the app, from local files and server streams.
 
 ## Interface

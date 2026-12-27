@@ -198,6 +198,7 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
     private var chainsLeft: Array<Biquad> = emptyArray()
     private var chainsRight: Array<Biquad> = emptyArray()
     private var lastChannels: Int = 0
+    private var cfOnPrev: Boolean = false
 
     init {
         setSettings(settings)
@@ -246,6 +247,8 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
         val cfOn = s.crossfeed.enabled
         val stereoOn = eqActive || rgOn || cfOn
         val monoOn = core || rgOn
+        if (cfOn && !cfOnPrev) crossfeed.reset()
+        cfOnPrev = cfOn
         crossfeed.configure(s.crossfeed.preset, sampleRate)
         if (!s.enabled || !eqActive) {
             resetArrays(chainsLeft)
@@ -259,11 +262,11 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
 
     private fun computeGain(db: Double): Float {
         if (!db.isFinite()) return 1f
-        val d = db.coerceIn(-24.0, 12.0)
+        val d = db.coerceIn(-24.0, 20.0)
         if (d == 0.0) return 1f
         val g = 10.0.pow(d / 20.0)
         if (!g.isFinite()) return 1f
-        return g.coerceIn(0.001, 4.0).toFloat()
+        return g.coerceIn(0.001, 10.0).toFloat()
     }
 
     fun process(buf: FloatArray, frames: Int, channels: Int) {
@@ -273,6 +276,9 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
         if (lastChannels != channels) {
             resetArrays(sn.left)
             resetArrays(sn.right)
+            resetArrays(chainsLeft)
+            resetArrays(chainsRight)
+            crossfeed.reset()
             lastChannels = channels
         }
         val stride = channels
@@ -303,14 +309,13 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
                     r = er[k].process(r)
                     k++
                 }
-                if (doBalance) {
-                    l *= lg
-                    r *= rg
-                }
                 if (useMono) {
                     val m = (l + r) * 0.5f
                     l = m
                     r = m
+                } else if (doBalance) {
+                    l *= lg
+                    r *= rg
                 }
                 if (!l.isFinite()) l = 0f
                 if (!r.isFinite()) r = 0f
@@ -331,6 +336,8 @@ class Dsp(sampleRate: Int, settings: DspSettings = DspSettings()) {
         val sn = snap
         resetArrays(sn.left)
         resetArrays(sn.right)
+        resetArrays(chainsLeft)
+        resetArrays(chainsRight)
         crossfeed.reset()
         lastChannels = 0
     }
