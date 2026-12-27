@@ -121,7 +121,7 @@ public class RemoteAlbumActivity extends PlayerActivity {
         }
         Intent i = new Intent(this, PlayerService.class);
         i.setAction(PlayerService.ACTION_ENQUEUE);
-        i.putExtra(PlayerService.EXTRA_PATH, t.path);
+        i.putExtra(PlayerService.EXTRA_TRACKS, (java.io.Serializable) t);
         i.putExtra(PlayerService.EXTRA_NEXT, id == CTX_PLAY_NEXT);
         startService(i);
         Toast.makeText(this, id == CTX_PLAY_NEXT ? R.string.queued_next : R.string.queued_end, Toast.LENGTH_SHORT).show();

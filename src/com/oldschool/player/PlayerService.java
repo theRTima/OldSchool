@@ -161,7 +161,10 @@ public class PlayerService extends Service {
                     playAt(intent.getIntExtra(EXTRA_INDEX, 0));
                 }
             } else if (ACTION_ENQUEUE.equals(a)) {
-                enqueue(intent.getStringExtra(EXTRA_PATH), intent.getBooleanExtra(EXTRA_NEXT, false));
+                boolean next = intent.getBooleanExtra(EXTRA_NEXT, false);
+                java.io.Serializable extra = intent.getSerializableExtra(EXTRA_TRACKS);
+                if (extra instanceof Track) enqueueTrack((Track) extra, next);
+                else enqueue(intent.getStringExtra(EXTRA_PATH), next);
             } else if (ACTION_RESTORE.equals(a)) {
                 restore();
             } else if (ACTION_TOGGLE.equals(a)) {
@@ -327,6 +330,13 @@ public class PlayerService extends Service {
         notifyState();
     }
 
+    private void enqueueTrack(Track t, boolean next) {
+        if (t == null) return;
+        if (next) queue.add(0, t);
+        else queue.add(t);
+        notifyState();
+    }
+
     public int queueSize() {
         return queue.size();
     }
@@ -443,6 +453,7 @@ public class PlayerService extends Service {
         if (idx >= playlist.size()) idx = 0;
         index = idx;
         final Track track = playlist.get(idx);
+        releasePlayer();
         String source = track.path;
         if (track.isRemote()) {
             Server srv = Servers.find(this, track.server);
@@ -461,7 +472,6 @@ public class PlayerService extends Service {
             source = new SubsonicClient(srv).streamUrl(track.remoteId, track.suffix);
             Log.i(TAG, "play remote " + (srv.name.length() > 0 ? srv.name : srv.url) + " " + track.remoteId);
         }
-        releasePlayer();
         player = new MediaPlayer();
         player.setAudioStreamType(AudioManager.STREAM_MUSIC);
         player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
@@ -524,7 +534,13 @@ public class PlayerService extends Service {
             player.prepareAsync();
         } catch (Exception e) {
             Log.w(TAG, "cannot play " + (track.isRemote() ? "remote " + track.remoteId : track.path), e);
-            next();
+            errorCount++;
+            if (errorCount >= playlist.size()) {
+                errorCount = 0;
+                pause();
+            } else {
+                next();
+            }
         }
     }
 
