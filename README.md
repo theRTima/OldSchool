@@ -90,6 +90,13 @@ set `ANDROID_HOME` if the SDK is not in a default location.
 ./test.sh                  # plain-Java tests: tags, sorting, JSON, Subsonic API and download naming
 ```
 
+The APK is signed with a key kept outside the repository. Local builds read
+`~/Library/Application Support/OldSchool/signing/legacy-signing.properties` (or the `LEGACY_KEYSTORE`,
+`LEGACY_STORE_PASSWORD`, `LEGACY_KEY_ALIAS` and `LEGACY_KEY_PASSWORD` environment variables); CI
+decodes the same keystore from encrypted repository secrets. Never commit a keystore or its
+passwords: builds signed with different keys cannot update each other, so changing the key requires
+one uninstall.
+
 Every push to `legacy_android` runs the tests, builds the APK and updates the `legacy-latest`
 release used by the download link above.
 

@@ -20,7 +20,21 @@ else
 fi
 AJ=$SDK/platforms/android-10/android.jar
 OUT=$ROOT/build
-KS=$ROOT/debug.ks
+SIGN_DIR="${OLDSCHOOL_SIGNING_DIR:-$HOME/Library/Application Support/OldSchool/signing}"
+LEGACY_PROPS="$SIGN_DIR/legacy-signing.properties"
+if [ -f "$LEGACY_PROPS" ]; then
+  set -a
+  . "$LEGACY_PROPS"
+  set +a
+fi
+KS="${LEGACY_KEYSTORE:-$SIGN_DIR/legacy.jks}"
+SP="${LEGACY_STORE_PASSWORD:-}"
+AL="${LEGACY_KEY_ALIAS:-oldschool}"
+KP="${LEGACY_KEY_PASSWORD:-$SP}"
+if [ ! -f "$KS" ] || [ -z "$SP" ]; then
+  echo "Signing key not configured; set LEGACY_KEYSTORE and LEGACY_STORE_PASSWORD" >&2
+  exit 1
+fi
 
 if [ ! -f "$AJ" ]; then
   echo "Missing $AJ; run: sdkmanager platforms\\;android-10" >&2
@@ -47,12 +61,7 @@ $BT/d8 --min-api 10 --lib "$AJ" --output "$OUT/dex" $(find "$OUT/classes" -name 
 
 $BT/zipalign -f 4 "$OUT/base.apk" "$OUT/aligned.apk"
 
-if [ ! -f "$KS" ]; then
-  keytool -genkeypair -keystore "$KS" -alias debug -storepass android -keypass android \
-    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=OldSchool Debug,O=OldSchool,C=US" 2>/dev/null
-fi
-
-$BT/apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
+$BT/apksigner sign --ks "$KS" --ks-key-alias "$AL" --ks-pass pass:"$SP" --key-pass pass:"$KP" \
   --v1-signing-enabled true --v2-signing-enabled false --min-sdk-version 10 \
   --out "$ROOT/OldSchool.apk" "$OUT/aligned.apk"
 echo "Built $ROOT/OldSchool.apk"

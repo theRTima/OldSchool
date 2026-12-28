@@ -1,3 +1,7 @@
 build/
 *.apk
 *.idsig
+*.ks
+*.jks
+keystore/
+legacy-signing.properties

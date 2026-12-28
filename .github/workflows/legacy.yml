@@ -31,7 +31,20 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-10" "build-tools;36.0.0" "platform-tools"
 
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.LEGACY_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/legacy.jks"
+          fi
+
       - name: Run tests and build APK
+        env:
+          LEGACY_KEYSTORE: ${{ runner.temp }}/legacy.jks
+          LEGACY_STORE_PASSWORD: ${{ secrets.LEGACY_STORE_PASSWORD }}
+          LEGACY_KEY_ALIAS: ${{ secrets.LEGACY_KEY_ALIAS }}
+          LEGACY_KEY_PASSWORD: ${{ secrets.LEGACY_KEY_PASSWORD }}
         run: |
           chmod +x build.sh test.sh
           ./test.sh

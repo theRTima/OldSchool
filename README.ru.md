@@ -98,6 +98,13 @@
 ./test.sh                  # тесты на чистой Java: теги, сортировка, JSON, Subsonic API и имена файлов загрузки
 ```
 
+APK подписывается ключом, который хранится вне репозитория. Локальная сборка читает
+`~/Library/Application Support/OldSchool/signing/legacy-signing.properties` (или переменные
+окружения `LEGACY_KEYSTORE`, `LEGACY_STORE_PASSWORD`, `LEGACY_KEY_ALIAS`, `LEGACY_KEY_PASSWORD`),
+а CI декодирует тот же keystore из зашифрованных секретов репозитория. Никогда не коммитьте
+keystore и пароли: сборки с разными ключами не ставятся обновлением друг на друга, для смены
+ключа нужно один раз удалить приложение.
+
 Каждый push в `legacy_android` запускает тесты, собирает APK и обновляет релиз `legacy-latest`,
 на который ведёт ссылка выше.
 
