@@ -18,6 +18,7 @@ object PlayerState {
     var outputName by mutableStateOf("")
     var bits by mutableStateOf(0)
     var gain by mutableStateOf(100)
+    var gainPulse by mutableStateOf(0)
     var volumeIndex by mutableStateOf(0)
     var volumeMin by mutableStateOf(0)
     var volumeMax by mutableStateOf(25)

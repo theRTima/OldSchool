@@ -55,11 +55,12 @@ There are two branches:
 - AutoEQ: search the AutoEQ headphone database without leaving the app, download a correction
   profile for your headphones and apply it. Saved profiles stay on the phone, ready to switch or
   remove.
-- USB DAC: when one is connected, Now playing shows a vertical Gain slider on the right (0–100,
-  red at 100). It is the gain stage for the DAC: the Android media stream is pinned to maximum
-  while the DAC is connected, and the volume keys, the slider and the media session all move the
-  same gain. The phone's previous media volume is restored when the DAC is unplugged. Below 100
-  the signal is attenuated in software; a direct USB driver with hardware volume is planned.
+- USB DAC: when one is connected, pressing the volume keys brings up a vertical Gain slider on the
+  right of Now playing for a couple of seconds (0–100, red at 100); drag it to set the gain. It is
+  the gain stage for the DAC: the Android media stream is pinned to maximum while the DAC is
+  connected, and the volume keys, the slider and the media session all move the same gain. The
+  phone's previous media volume is restored when the DAC is unplugged. Below 100 the signal is
+  attenuated in software; a direct USB driver with hardware volume is planned.
 - ReplayGain: uses track or album tags in FLAC, Ogg Vorbis, Opus, MP3, M4A, WAV and DSF, with
   optional clipping protection. Tracks without tags are left alone.
 - Crossfeed for headphones: three strengths (Low, Medium, High) that blend the channels a little
@@ -77,7 +78,8 @@ There are two branches:
 
 - Now playing: cover, title, artist, format line (size, rate, bit depth, bitrate, container),
   seek bar, transport, output device, bit-perfect chip and, with a USB DAC, the vertical Gain
-  slider on the right. Tap the cover for a spectrum graph in the cover's colours.
+  slider that appears when you press the volume keys. Tap the cover for a spectrum graph in the
+  cover's colours.
 - Colours follow the cover: the album page and now playing take their palette from the artwork,
   with a neutral scheme for black-and-white covers (toggle in Settings).
 - Widgets: play/pause, now playing, player with cover and turntable. Each resizes from a single

@@ -965,7 +965,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 PlayerService.instance?.refreshVolumeControl()
             }
             Text(
-                "Double-press works while OldSchool is open. Hold works anywhere (in Hold mode Android shows an extra remote volume slider in the volume panel). With a USB DAC connected the keys move the vertical Gain control on Now Playing and the Android volume panel stays hidden.",
+                "Double-press works while OldSchool is open. Hold works anywhere (in Hold mode Android shows an extra remote volume slider in the volume panel). With a USB DAC connected the keys show and move the brief vertical Gain control on Now Playing and the Android volume panel stays hidden.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
@@ -1804,6 +1804,16 @@ fun NowPlayingScreen() {
         return
     }
     var drag by remember { mutableStateOf<Float?>(null) }
+    var gainVisible by remember { mutableStateOf(false) }
+    var lastGainPulse by remember { mutableStateOf(PlayerState.gainPulse) }
+    LaunchedEffect(PlayerState.gainPulse) {
+        val pulse = PlayerState.gainPulse
+        if (pulse == lastGainPulse) return@LaunchedEffect
+        lastGainPulse = pulse
+        gainVisible = true
+        delay(2000)
+        gainVisible = false
+    }
     val coverTint = rememberTrackTint(t)
     LaunchedEffect(Unit) { Dac.refresh(context) }
     MaterialTheme(colorScheme = coverTint?.let { Theme.coverScheme(it) } ?: Theme.scheme()) {
@@ -1944,7 +1954,7 @@ fun NowPlayingScreen() {
         }
         Spacer(Modifier.height(6.dp))
     }
-    if (Dac.present) {
+    if (Dac.present && gainVisible) {
         GainSlider(Modifier.align(Alignment.CenterEnd).padding(end = 2.dp))
     }
     }
