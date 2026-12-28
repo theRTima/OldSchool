@@ -853,6 +853,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
             ChoiceRow(R.drawable.ic_brightness, "Theme", Theme.modeNames, Theme.mode) { i ->
                 Theme.mode = i
                 Settings.setTheme(context, i)
+                Widgets.updateAll(context)
             }
             AccentRow()
             ToggleRow(R.drawable.ic_palette, "Colors from album cover", coverTheme) {
@@ -1189,6 +1190,7 @@ private fun AccentRow() {
                         .clickable {
                             Theme.accent = i
                             Settings.setAccent(context, i)
+                            Widgets.updateAll(context)
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -1219,6 +1221,7 @@ private fun AccentRow() {
                     .clickable {
                         Theme.accent = Theme.CUSTOM
                         Settings.setAccent(context, Theme.CUSTOM)
+                        Widgets.updateAll(context)
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -1241,6 +1244,7 @@ private fun AccentRow() {
             ColorPicker(Theme.customAccent) { c ->
                 Theme.customAccent = c
                 Settings.setAccentCustom(context, c)
+                Widgets.updateAll(context)
             }
         }
     }

@@ -2,60 +2,61 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg">
 
     <ImageView
         android:id="@+id/widget_record"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:padding="4dp"
         android:scaleType="fitCenter"
-        android:src="@mipmap/ic_launcher_foreground"
         android:contentDescription="@string/cd_cover" />
 
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginEnd="26dp"
-        android:layout_marginTop="5dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginStart="34dp"
+        android:layout_marginEnd="34dp"
+        android:layout_marginTop="6dp"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:background="@drawable/widget_pill"
         android:maxLines="1"
         android:ellipsize="end"
         android:gravity="center"
+        android:fontFamily="sans-serif-medium"
         android:text="@string/app_name"
         android:textColor="#FFFFFFFF"
-        android:textSize="10sp"
-        android:textStyle="bold"
-        android:shadowColor="#CC000000"
-        android:shadowDx="0"
-        android:shadowDy="1"
-        android:shadowRadius="4" />
+        android:textSize="11sp" />
 
     <ImageView
         android:id="@+id/widget_play"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:layout_gravity="bottom|start"
         android:layout_marginStart="6dp"
         android:layout_marginBottom="6dp"
-        android:background="@drawable/widget_btn_squircle_dark"
-        android:padding="7dp"
+        android:background="@drawable/widget_btn_circle_dark"
+        android:padding="9dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_play"
-        android:tint="#FFF29B1D"
         android:contentDescription="@string/cd_play" />
 
     <ImageView
         android:id="@+id/widget_next"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
         android:layout_gravity="top|end"
         android:layout_marginTop="6dp"
         android:layout_marginEnd="6dp"
         android:background="@drawable/widget_btn_circle_dark"
-        android:padding="6dp"
+        android:padding="8dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_skip_next"
-        android:tint="#FFFFFFFF"
         android:contentDescription="@string/cd_next" />
 </FrameLayout>

@@ -1,8 +1,11 @@
-# OldSchool
-
 <p align="center">
   <a href="README.ru.md"><b>🇷🇺 Русская версия</b></a>
 </p>
+
+<h1 align="left">
+  <img src="assets/logo.svg" alt="OldSchool logo" width="64" align="left" />
+  OldSchool
+</h1>
 
 An Android music player for your own music: files on the phone, Subsonic/Navidrome or MPD
 servers at home, USB DACs and DSD. The sound reaches the output untouched unless you ask for
@@ -74,7 +77,9 @@ There are two branches:
   Tap the cover for a spectrum graph in the cover's colours.
 - Colours follow the cover: the album page and now playing take their palette from the artwork,
   with a neutral scheme for black-and-white covers (toggle in Settings).
-- Widgets: 1x1 play/pause, 4x1 now playing, 4x2 player, 2x2 turntable with the cover as a record.
+- Widgets: play/pause, now playing, player with cover and turntable. Each resizes from a single
+  small tile to a large card (the layout adapts to the size), follows the app theme and accent
+  colour, and uses rounded covers and controls.
 - Settings: theme (Dark, AMOLED, Light), accent colour — six presets or any colour from a full
   spectrum picker, cover colours, covers per row, top bar position and order (drag or arrows),
   music folders and rescan, repeat, lock screen.
