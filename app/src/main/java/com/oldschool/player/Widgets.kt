@@ -483,24 +483,11 @@ object Widgets {
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 22))
         rv.setOnClickPendingIntent(R.id.widget_next, service(ctx, PlayerService.ACTION_NEXT, 23))
         rv.setOnClickPendingIntent(R.id.widget_title, openApp(ctx, 24))
-        val showRecent = !tiny && recentOn && recents.isNotEmpty()
-        if (!wide) {
-            val startDp = if (showRecent) (if (large) 68 else 52) else 8
-            val endDp = if (large) 8 else 4
-            val vDp = if (large) 8 else 4
-            rv.setViewPadding(
-                R.id.widget_record,
-                (startDp * d).roundToInt(),
-                (vDp * d).roundToInt(),
-                (endDp * d).roundToInt(),
-                (vDp * d).roundToInt()
-            )
-        }
         val recentIds = intArrayOf(R.id.widget_recent_1, R.id.widget_recent_2, R.id.widget_recent_3)
         val recentDp = when {
-            large -> 46
-            wide -> 26
-            else -> 36
+            large -> 44
+            wide -> 24
+            else -> 30
         }
         for (i in recentIds.indices) {
             val idView = recentIds[i]
@@ -518,9 +505,9 @@ object Widgets {
         val controls = !tiny && controlsOn
         if (controls) {
             val btnDp = when {
-                large -> 56
-                wide -> 40
-                else -> 46
+                large -> 52
+                wide -> 36
+                else -> 40
             }
             val sizePx = (btnDp * d).roundToInt()
             val nextColor = if (st.light) 0x1F000000 else 0x40FFFFFF
@@ -660,7 +647,7 @@ object Widgets {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         val r = bucket / 2f
-        canvas.drawCircle(r, r, r, paint)
+        canvas.drawCircle(r, r, r * 0.98f, paint)
         val hole = Paint(Paint.ANTI_ALIAS_FLAG)
         hole.color = 0xAA0E1116.toInt()
         canvas.drawCircle(r, r, bucket * 0.035f, hole)
