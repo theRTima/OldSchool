@@ -1,6 +1,11 @@
-# OldSchool
+<p align="center">
+  <a href="README.md"><b>🇬🇧 English version</b></a>
+</p>
 
-English version: [README.md](README.md)
+<h1 align="left">
+  <img src="assets/logo.svg" alt="OldSchool logo" width="64" align="left" />
+  OldSchool
+</h1>
 
 Музыкальный плеер для старых Android-телефонов, написанный под TCT/Alcatel MTC 960 с Android 2.3.6.
 
