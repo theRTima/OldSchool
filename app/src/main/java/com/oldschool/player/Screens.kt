@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +53,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +85,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.oldschool.engine.Album
 import com.oldschool.engine.AudioFile
 import com.oldschool.engine.AutoEq
@@ -825,6 +828,14 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
     var coverTheme by remember { mutableStateOf(Settings.coverTheme(context)) }
     var rescan by remember { mutableStateOf(0) }
     var counts by remember { mutableStateOf("") }
+    var dialog by remember { mutableStateOf<String?>(null) }
+    val repeatNames = listOf("Off", "All", "One")
+    val volumeNames = listOf("Off", "Double-press", "Hold")
+    val qualityNames = listOf("Native", "Mid", "Fastest")
+    val bitsNames = listOf("Auto", "16-bit", "24-bit", "32-bit")
+    val widgetThemeNames = listOf("App theme", "System colors", "Custom")
+    val accentName = if (Theme.accent == Theme.CUSTOM) "Custom" else Theme.accents.getOrElse(Theme.accent) { Theme.accents[0] }.name
+    val appearanceSummary = "${Theme.modeNames.getOrElse(Theme.mode) { "" }} · $accentName · ${cols} covers"
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             val path = treeToPath(uri)
@@ -864,7 +875,61 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
         }
 
-        Section("Appearance") {
+        Section("General") {
+            ActionRow(R.drawable.ic_brightness, "Appearance", appearanceSummary) { dialog = "appearance" }
+            ActionRow(
+                R.drawable.ic_more_vert,
+                "Top bar",
+                "${if (Settings.topBarBottomState) "Bottom" else "Top"} · ${bar.size} items"
+            ) { dialog = "topbar" }
+            ActionRow(
+                R.drawable.ic_folder,
+                "Music folders",
+                if (folders.isEmpty()) "All folders" else "${folders.size} folders"
+            ) { dialog = "library" }
+            ActionRow(R.drawable.ic_lock, "Lock screen player", if (lock) "Shown" else "Hidden") { dialog = "lock" }
+        }
+
+        Section("Playback") {
+            ActionRow(
+                R.drawable.ic_repeat,
+                "Repeat & volume buttons",
+                "${repeatNames[repeat.coerceIn(0, 2)]} · ${volumeNames[volGesture.coerceIn(0, 2)]}"
+            ) { dialog = "playback" }
+            ActionRow(
+                R.drawable.ic_servers,
+                "Server quality",
+                "Stream ${qualityNames[streamQuality.coerceIn(0, 2)]} · Download ${qualityNames[downloadQuality.coerceIn(0, 2)]}"
+            ) { dialog = "quality" }
+        }
+
+        Section("Audio") {
+            ActionRow(R.drawable.ic_tune, "Equalizer & DSP", if (Settings.dspEnabled(context)) "On" else "Off") {
+                onOpenDsp()
+            }
+            ActionRow(
+                R.drawable.ic_volume,
+                "Audio output",
+                "${bitsNames[outBits.coerceIn(0, 3)]} · Dither ${if (dither) "on" else "off"}"
+            ) { dialog = "audio" }
+        }
+
+        Section("Widgets") {
+            ActionRow(
+                R.drawable.ic_album,
+                "Turntable widget",
+                "${widgetThemeNames[recTheme.coerceIn(0, 2)]} · ${if (recBg) "background" else "no background"}"
+            ) { dialog = "record" }
+            ActionRow(
+                R.drawable.ic_album,
+                "Player widget",
+                "${widgetThemeNames[playerTheme.coerceIn(0, 2)]} · ${if (playerBg) "background" else "no background"}"
+            ) { dialog = "player" }
+        }
+    }
+
+    when (dialog) {
+        "appearance" -> SettingsDialog("Appearance", { dialog = null }) {
             ChoiceRow(R.drawable.ic_brightness, "Theme", Theme.modeNames, Theme.mode) { i ->
                 Theme.mode = i
                 Settings.setTheme(context, i)
@@ -880,8 +945,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 Settings.setGridCols(context, cols)
             }
         }
-
-        Section("Top bar") {
+        "topbar" -> SettingsDialog("Top bar", { dialog = null }) {
             ChoiceRow(
                 R.drawable.ic_more_vert,
                 "Top bar position",
@@ -944,12 +1008,8 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 )
             }
         }
-
-        Section("Library") {
-            ActionRow(R.drawable.ic_folder, "Music folders", if (folders.isEmpty()) "All folders" else "${folders.size} selected") {
-                picker.launch(null)
-            }
-            folders.forEach { f ->
+        "library" -> SettingsDialog("Music folders", { dialog = null }) {
+            for (f in folders) {
                 FolderRow(f) {
                     folders = folders.filter { it != f }
                     Settings.setFolders(context, folders)
@@ -957,17 +1017,21 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                     rescan++
                 }
             }
-            ActionRow(R.drawable.ic_refresh, "Rescan library", counts) {
-                rescan++
-            }
+            ActionRow(R.drawable.ic_folder, "Add folder", "") { picker.launch(null) }
+            ActionRow(R.drawable.ic_refresh, "Rescan library", counts) { rescan++ }
+            Text(
+                "Folders limit where music is scanned. With none selected, every folder is used.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 14.dp, top = 4.dp, end = 14.dp, bottom = 8.dp)
+            )
         }
-
-        Section("Playback") {
-            ChoiceRow(R.drawable.ic_repeat, "Repeat", listOf("Off", "All", "One"), repeat) { i ->
+        "playback" -> SettingsDialog("Playback", { dialog = null }) {
+            ChoiceRow(R.drawable.ic_repeat, "Repeat", repeatNames, repeat) { i ->
                 repeat = i
                 Settings.setRepeat(context, i)
             }
-            ChoiceRow(R.drawable.ic_volume, "Volume buttons", listOf("Off", "Double-press", "Hold"), volGesture) { i ->
+            ChoiceRow(R.drawable.ic_volume, "Volume buttons", volumeNames, volGesture) { i ->
                 volGesture = i
                 Settings.setVolumeGesture(context, i)
                 PlayerService.instance?.refreshVolumeControl()
@@ -976,12 +1040,11 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Double-press works while OldSchool is open. Hold works anywhere (in Hold mode Android shows an extra remote volume slider in the volume panel). With a USB DAC connected the keys show and move the brief vertical Gain control on Now Playing and the Android volume panel stays hidden.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                modifier = Modifier.padding(start = 14.dp, top = 4.dp, end = 14.dp, bottom = 8.dp)
             )
         }
-
-        Section("Server streaming") {
-            ChoiceRow(R.drawable.ic_volume, "Streaming quality", listOf("Native", "Mid", "Fastest"), streamQuality) { i ->
+        "quality" -> SettingsDialog("Server quality", { dialog = null }) {
+            ChoiceRow(R.drawable.ic_volume, "Streaming quality", qualityNames, streamQuality) { i ->
                 streamQuality = i
                 Settings.setStreamQuality(context, i)
             }
@@ -989,12 +1052,9 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Native streams the original file (highest quality). Mid converts to MP3 at 192 kbps and Fastest at 96 kbps. Applies to the next remote track.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                modifier = Modifier.padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
             )
-        }
-
-        Section("Downloads") {
-            ChoiceRow(R.drawable.ic_download, "Download quality", listOf("Native", "Mid", "Fastest"), downloadQuality) { i ->
+            ChoiceRow(R.drawable.ic_download, "Download quality", qualityNames, downloadQuality) { i ->
                 downloadQuality = i
                 Settings.setDownloadQuality(context, i)
             }
@@ -1002,24 +1062,15 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Native downloads the original file. Mid saves MP3 at 192 kbps and Fastest at 96 kbps (smaller files).",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                modifier = Modifier.padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 8.dp)
             )
         }
-
-        Section("Audio") {
-            ActionRow(R.drawable.ic_tune, "Equalizer & DSP", if (Settings.dspEnabled(context)) "On" else "Off") {
-                onOpenDsp()
-            }
+        "audio" -> SettingsDialog("Audio output", { dialog = null }) {
             ToggleRow(R.drawable.ic_power, "Keep audio output alive", keepAlive) {
                 keepAlive = it
                 Settings.setKeepAlive(context, it)
             }
-            ChoiceRow(
-                R.drawable.ic_tune,
-                "Output bit depth",
-                listOf("Auto", "16-bit", "24-bit", "32-bit"),
-                outBits
-            ) { i ->
+            ChoiceRow(R.drawable.ic_tune, "Output bit depth", bitsNames, outBits) { i ->
                 outBits = i
                 Settings.setOutputBits(context, i)
                 PlayerService.updateDsp(context)
@@ -1033,7 +1084,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Bit depth applies when the next track starts; dither changes take effect right away. 24-bit and 32-bit output need Android 12+ and use the DSP pipeline (bit-perfect turns off); dither shapes the rounding noise on 16/24/32-bit output.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                modifier = Modifier.padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
             )
             ToggleRow(R.drawable.ic_tune, "Playback diagnostics (logcat OSAudio)", audioDiag) {
                 audioDiag = it
@@ -1044,12 +1095,11 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 "Bit-perfect appears when a track reaches the output untouched: native 16-bit PCM at the file's own sample rate and channels, no EQ, ReplayGain or resampling, media volume at maximum, and a wired or USB output. Below maximum Android attenuates in the mixer; DSP, rate conversion, 24/32-bit output, Bluetooth or any attenuation turn it off.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
+                modifier = Modifier.padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 8.dp)
             )
         }
-
-        Section("Turntable widget") {
-            ChoiceRow(R.drawable.ic_palette, "Theme", listOf("App theme", "System colors", "Custom"), recTheme) { i ->
+        "record" -> SettingsDialog("Turntable widget", { dialog = null }) {
+            ChoiceRow(R.drawable.ic_palette, "Theme", widgetThemeNames, recTheme) { i ->
                 recTheme = i
                 Settings.setWidgetRecordTheme(context, i)
                 Widgets.updateAll(context)
@@ -1077,9 +1127,8 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 Widgets.updateAll(context)
             }
         }
-
-        Section("Player widget") {
-            ChoiceRow(R.drawable.ic_palette, "Theme", listOf("App theme", "System colors", "Custom"), playerTheme) { i ->
+        "player" -> SettingsDialog("Player widget", { dialog = null }) {
+            ChoiceRow(R.drawable.ic_palette, "Theme", widgetThemeNames, playerTheme) { i ->
                 playerTheme = i
                 Settings.setWidgetPlayerTheme(context, i)
                 Widgets.updateAll(context)
@@ -1097,8 +1146,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 Widgets.updateAll(context)
             }
         }
-
-        Section("Lock screen") {
+        "lock" -> SettingsDialog("Lock screen", { dialog = null }) {
             ToggleRow(R.drawable.ic_lock, "Show player on the lock screen", lock) {
                 lock = it
                 Settings.setLockScreen(context, it)
@@ -1106,11 +1154,49 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
             }
             if (Build.VERSION.SDK_INT >= 33 && !Settings.notificationPermissionGranted(context)) {
                 ActionRow(R.drawable.ic_lock, "Notifications are off", "Allow notifications so the player can appear on the lock screen") {
+                    dialog = null
                     context.startActivity(
                         Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDialog(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = "Close",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp),
+                    content = content
+                )
             }
         }
     }
