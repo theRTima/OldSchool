@@ -9,5 +9,5 @@
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
-    android:previewLayout="@layout/widget_toggle"
+    android:previewLayout="@layout/widget_preview_toggle"
     android:initialLayout="@layout/widget_toggle" />

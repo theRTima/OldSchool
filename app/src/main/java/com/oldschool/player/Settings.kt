@@ -345,4 +345,35 @@ object Settings {
         }
         prefs(c).edit().putInt("cf_preset", i).apply()
     }
+
+    const val WIDGET_THEME_APP = 0
+    const val WIDGET_THEME_SYSTEM = 1
+    const val WIDGET_THEME_CUSTOM = 2
+
+    fun widgetRecordRecent(c: Context) = prefs(c).getBoolean("widget_record_recent", true)
+    fun setWidgetRecordRecent(c: Context, on: Boolean) = prefs(c).edit().putBoolean("widget_record_recent", on).apply()
+
+    fun widgetRecordControls(c: Context) = prefs(c).getBoolean("widget_record_controls", true)
+    fun setWidgetRecordControls(c: Context, on: Boolean) = prefs(c).edit().putBoolean("widget_record_controls", on).apply()
+
+    fun widgetRecordBg(c: Context) = prefs(c).getBoolean("widget_record_bg", false)
+    fun setWidgetRecordBg(c: Context, on: Boolean) = prefs(c).edit().putBoolean("widget_record_bg", on).apply()
+
+    fun widgetPlayerBg(c: Context) = prefs(c).getBoolean("widget_player_bg", true)
+    fun setWidgetPlayerBg(c: Context, on: Boolean) = prefs(c).edit().putBoolean("widget_player_bg", on).apply()
+
+    fun widgetRecordTheme(c: Context) = prefs(c).getInt("widget_record_theme", WIDGET_THEME_APP).coerceIn(0, 2)
+    fun setWidgetRecordTheme(c: Context, v: Int) = prefs(c).edit().putInt("widget_record_theme", v.coerceIn(0, 2)).apply()
+
+    fun widgetRecordColor(c: Context) = prefs(c).getInt("widget_record_color", 0xFFF26B9B.toInt())
+    fun setWidgetRecordColor(c: Context, v: Int) = prefs(c).edit().putInt("widget_record_color", v).apply()
+
+    fun widgetPlayerTheme(c: Context) = prefs(c).getInt("widget_player_theme", WIDGET_THEME_APP).coerceIn(0, 2)
+    fun setWidgetPlayerTheme(c: Context, v: Int) = prefs(c).edit().putInt("widget_player_theme", v.coerceIn(0, 2)).apply()
+
+    fun widgetPlayerColor(c: Context) = prefs(c).getInt("widget_player_color", 0xFF4FC3D9.toInt())
+    fun setWidgetPlayerColor(c: Context, v: Int) = prefs(c).edit().putInt("widget_player_color", v).apply()
+
+    fun recentAlbums(c: Context) = prefs(c).getString("recent_albums", "") ?: ""
+    fun setRecentAlbums(c: Context, v: String) = prefs(c).edit().putString("recent_albums", v).apply()
 }

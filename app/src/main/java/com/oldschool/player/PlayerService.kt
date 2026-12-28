@@ -424,6 +424,7 @@ class PlayerService : Service() {
 
     private fun onStarted(file: AudioFile, rate: Int) {
         PlayerState.rate = rate
+        RecentAlbums.record(this, file)
         Dac.refresh(this)
         updateVolumeControl()
         val found = playlist.indexOfFirst { it.path == file.path }

@@ -83,8 +83,11 @@ There are two branches:
 - Colours follow the cover: the album page and now playing take their palette from the artwork,
   with a neutral scheme for black-and-white covers (toggle in Settings).
 - Widgets: play/pause, now playing, player with cover and turntable. Each resizes from a single
-  small tile to a large card (the layout adapts to the size), follows the app theme and accent
-  colour, and uses rounded covers and controls.
+  small tile to a large card (the layout adapts to the size) and uses rounded covers. The player
+  widget gives the cover most of the card and has a background toggle; the turntable widget shows
+  the last three played albums as round covers, has square play/pause and next buttons, and lets
+  you toggle latest albums, controls and background. Both widgets have a theme setting: follow
+  the app, follow system colours, or pick a custom colour.
 - Settings: theme (Dark, AMOLED, Light), accent colour — six presets or any colour from a full
   spectrum picker, cover colours, covers per row, top bar position and order (drag or arrows),
   music folders and rescan, repeat, lock screen.

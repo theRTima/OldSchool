@@ -799,6 +799,14 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
     var outBits by remember { mutableStateOf(Settings.outputBits(context)) }
     var dither by remember { mutableStateOf(Settings.dither(context)) }
     var keepAlive by remember { mutableStateOf(Settings.keepAlive(context)) }
+    var recRecent by remember { mutableStateOf(Settings.widgetRecordRecent(context)) }
+    var recControls by remember { mutableStateOf(Settings.widgetRecordControls(context)) }
+    var recBg by remember { mutableStateOf(Settings.widgetRecordBg(context)) }
+    var recTheme by remember { mutableStateOf(Settings.widgetRecordTheme(context)) }
+    var recColor by remember { mutableStateOf(Settings.widgetRecordColor(context)) }
+    var playerBg by remember { mutableStateOf(Settings.widgetPlayerBg(context)) }
+    var playerTheme by remember { mutableStateOf(Settings.widgetPlayerTheme(context)) }
+    var playerColor by remember { mutableStateOf(Settings.widgetPlayerColor(context)) }
     var folders by remember { mutableStateOf(Settings.folders(context)) }
     var bar by remember { mutableStateOf(Settings.topBar(context)) }
     var barRowPx by remember { mutableStateOf(0) }
@@ -1038,6 +1046,56 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
             )
+        }
+
+        Section("Turntable widget") {
+            ChoiceRow(R.drawable.ic_palette, "Theme", listOf("App theme", "System colors", "Custom"), recTheme) { i ->
+                recTheme = i
+                Settings.setWidgetRecordTheme(context, i)
+                Widgets.updateAll(context)
+            }
+            if (recTheme == Settings.WIDGET_THEME_CUSTOM) {
+                ColorPicker(recColor) { c ->
+                    recColor = c
+                    Settings.setWidgetRecordColor(context, c)
+                    Widgets.updateAll(context)
+                }
+            }
+            ToggleRow(R.drawable.ic_album, "Latest albums", recRecent) {
+                recRecent = it
+                Settings.setWidgetRecordRecent(context, it)
+                Widgets.updateAll(context)
+            }
+            ToggleRow(R.drawable.ic_play, "Controls", recControls) {
+                recControls = it
+                Settings.setWidgetRecordControls(context, it)
+                Widgets.updateAll(context)
+            }
+            ToggleRow(R.drawable.ic_brightness, "Background", recBg) {
+                recBg = it
+                Settings.setWidgetRecordBg(context, it)
+                Widgets.updateAll(context)
+            }
+        }
+
+        Section("Player widget") {
+            ChoiceRow(R.drawable.ic_palette, "Theme", listOf("App theme", "System colors", "Custom"), playerTheme) { i ->
+                playerTheme = i
+                Settings.setWidgetPlayerTheme(context, i)
+                Widgets.updateAll(context)
+            }
+            if (playerTheme == Settings.WIDGET_THEME_CUSTOM) {
+                ColorPicker(playerColor) { c ->
+                    playerColor = c
+                    Settings.setWidgetPlayerColor(context, c)
+                    Widgets.updateAll(context)
+                }
+            }
+            ToggleRow(R.drawable.ic_brightness, "Background", playerBg) {
+                playerBg = it
+                Settings.setWidgetPlayerBg(context, it)
+                Widgets.updateAll(context)
+            }
         }
 
         Section("Lock screen") {
