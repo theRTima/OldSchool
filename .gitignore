@@ -8,5 +8,8 @@ local.properties
 *.so
 .cxx/
 *.ks
+*.jks
+keystore/
+signing.properties
 docs/PLAN.md
 docs/NEUTRON_GAP.md

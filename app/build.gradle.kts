@@ -1,7 +1,22 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val signingProps = Properties()
+val signingPropsFile = File(System.getProperty("user.home"), "Library/Application Support/OldSchool/signing/signing.properties")
+if (signingPropsFile.exists()) signingPropsFile.inputStream().use { signingProps.load(it) }
+
+fun signingSetting(key: String, env: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(key)?.takeIf { it.isNotBlank() }
+
+val sharedStoreFile = signingSetting("storeFile", "OLDSCHOOL_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+val sharedStorePass = signingSetting("storePassword", "OLDSCHOOL_STORE_PASSWORD")
+val sharedKeyAlias = signingSetting("keyAlias", "OLDSCHOOL_KEY_ALIAS")
+val sharedKeyPass = signingSetting("keyPassword", "OLDSCHOOL_KEY_PASSWORD")
+val hasSharedSigning = sharedStoreFile != null && sharedStorePass != null && sharedKeyAlias != null && sharedKeyPass != null
 
 android {
     namespace = "com.oldschool.player"
@@ -18,20 +33,22 @@ android {
 
     signingConfigs {
         create("shared") {
-            storeFile = rootProject.file("keystore/debug.jks")
-            storePassword = "oldschool"
-            keyAlias = "oldschool"
-            keyPassword = "oldschool"
+            if (hasSharedSigning) {
+                storeFile = sharedStoreFile
+                storePassword = sharedStorePass
+                keyAlias = sharedKeyAlias
+                keyPassword = sharedKeyPass
+            }
         }
     }
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signingConfigs.getByName(if (hasSharedSigning) "shared" else "debug")
         }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signingConfigs.getByName(if (hasSharedSigning) "shared" else "debug")
         }
     }
 

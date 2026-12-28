@@ -148,10 +148,13 @@ Needs JDK 17+ and the Android SDK (compileSdk 37.2, build-tools 37+).
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The build is signed with the shared key in `keystore/debug.jks` (alias `oldschool`, password
-`oldschool`), used by local builds and CI too, so an update installs over an earlier build without
-uninstalling. A crash writes its stack trace to `files/last_crash.txt` in the app's private
-folder.
+The build is signed with a key kept outside the repository. Local builds read
+`~/Library/Application Support/OldSchool/signing/signing.properties` (or the `OLDSCHOOL_KEYSTORE`,
+`OLDSCHOOL_STORE_PASSWORD`, `OLDSCHOOL_KEY_ALIAS` and `OLDSCHOOL_KEY_PASSWORD` environment
+variables); CI decodes the same keystore from encrypted repository secrets. Without a configured
+key Gradle falls back to the standard Android debug key. Never commit a keystore or its passwords:
+builds signed with different keys cannot update each other, so changing the key requires one
+uninstall. A crash writes its stack trace to `files/last_crash.txt` in the app's private folder.
 
 GitHub Actions (`.github/workflows/android.yml`) builds the debug APK and runs the unit tests on
 every push to `main` and on pull requests; the APK is attached to the run as the `OldSchool-debug`

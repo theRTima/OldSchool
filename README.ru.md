@@ -154,9 +154,14 @@
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Сборка подписана общим ключом из `keystore/debug.jks` (alias `oldschool`, пароль `oldschool`); он
-же используется в CI, поэтому обновление ставится поверх прежней сборки без удаления. При падении
-приложения стектрейс пишется в `files/last_crash.txt` в приватной папке приложения.
+Сборка подписывается ключом, который хранится вне репозитория. Локальная сборка читает
+`~/Library/Application Support/OldSchool/signing/signing.properties` (или переменные окружения
+`OLDSCHOOL_KEYSTORE`, `OLDSCHOOL_STORE_PASSWORD`, `OLDSCHOOL_KEY_ALIAS`, `OLDSCHOOL_KEY_PASSWORD`),
+а CI декодирует тот же keystore из зашифрованных секретов репозитория. Без настроенного ключа
+Gradle использует стандартный debug-ключ Android. Никогда не коммитьте keystore и пароли: сборки
+с разными ключами не ставятся обновлением друг на друга, для смены ключа нужно один раз удалить
+приложение. При падении приложения стектрейс пишется в `files/last_crash.txt` в приватной папке
+приложения.
 
 GitHub Actions (`.github/workflows/android.yml`) собирает debug APK и запускает юнит-тесты на
 каждый push в `main` и на pull request; APK прикладывается к запуску как артефакт

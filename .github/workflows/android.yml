@@ -37,7 +37,20 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
 
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.OLDSCHOOL_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/oldschool.jks"
+          fi
+
       - name: Build debug APK
+        env:
+          OLDSCHOOL_KEYSTORE: ${{ runner.temp }}/oldschool.jks
+          OLDSCHOOL_STORE_PASSWORD: ${{ secrets.OLDSCHOOL_STORE_PASSWORD }}
+          OLDSCHOOL_KEY_ALIAS: ${{ secrets.OLDSCHOOL_KEY_ALIAS }}
+          OLDSCHOOL_KEY_PASSWORD: ${{ secrets.OLDSCHOOL_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug test --no-daemon --stacktrace
