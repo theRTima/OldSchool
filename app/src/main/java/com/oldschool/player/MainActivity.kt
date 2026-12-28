@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Dac.refresh(this)
         PlayerService.instance?.refreshNotification()
+        Widgets.updateAll(this)
     }
 
     override fun onPause() {

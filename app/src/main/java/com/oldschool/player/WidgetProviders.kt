@@ -3,6 +3,7 @@ package com.oldschool.player
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 
 class WidgetToggleProvider : AppWidgetProvider() {
@@ -48,6 +49,21 @@ class WidgetPlayerProvider : AppWidgetProvider() {
 }
 
 class WidgetRecordProvider : AppWidgetProvider() {
+    companion object {
+        const val ACTION_PLAY_ALBUM = "com.oldschool.player.widget.PLAY_ALBUM"
+    }
+
+    override fun onReceive(context: Context?, intent: Intent?) {
+        if (intent?.action == ACTION_PLAY_ALBUM) {
+            val path = intent.getStringExtra(PlayerService.EXTRA_ALBUM)
+            if (context != null && !path.isNullOrEmpty()) {
+                PlayerService.command(context, PlayerService.ACTION_PLAY, album = path)
+            }
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager?, appWidgetIds: IntArray?) {
         Widgets.updateAll(context)
     }

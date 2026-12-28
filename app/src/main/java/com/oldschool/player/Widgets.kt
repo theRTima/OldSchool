@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.net.Uri
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -478,7 +479,6 @@ object Widgets {
         applyCard(rv, ctx, st, bgOn, sz, 110, 110)
         rv.setTextColor(R.id.widget_title, 0xFFFFFFFF.toInt())
         rv.setTextViewText(R.id.widget_title, t?.title ?: ctx.getString(R.string.app_name))
-        rv.setOnClickPendingIntent(R.id.widget_root, service(ctx, PlayerService.ACTION_TOGGLE, 21))
         rv.setOnClickPendingIntent(R.id.widget_record, service(ctx, PlayerService.ACTION_TOGGLE, 21))
         rv.setOnClickPendingIntent(R.id.widget_play, service(ctx, PlayerService.ACTION_TOGGLE, 22))
         rv.setOnClickPendingIntent(R.id.widget_next, service(ctx, PlayerService.ACTION_NEXT, 23))
@@ -666,10 +666,11 @@ object Widgets {
         )
 
     private fun playAlbum(ctx: Context, path: String, req: Int): PendingIntent =
-        PendingIntent.getService(
+        PendingIntent.getBroadcast(
             ctx, req,
-            Intent(ctx, PlayerService::class.java)
-                .setAction(PlayerService.ACTION_PLAY)
+            Intent(ctx, WidgetRecordProvider::class.java)
+                .setAction(WidgetRecordProvider.ACTION_PLAY_ALBUM)
+                .setData(Uri.parse("oldschool://recent/$req"))
                 .putExtra(PlayerService.EXTRA_ALBUM, path),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

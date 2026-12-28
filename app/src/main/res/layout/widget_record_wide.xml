@@ -26,24 +26,27 @@
 
             <ImageView
                 android:id="@+id/widget_recent_1"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:padding="2dp"
                 android:scaleType="fitCenter"
                 android:contentDescription="Recent album" />
 
             <ImageView
                 android:id="@+id/widget_recent_2"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_marginTop="4dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginTop="2dp"
+                android:padding="2dp"
                 android:scaleType="fitCenter"
                 android:contentDescription="Recent album" />
 
             <ImageView
                 android:id="@+id/widget_recent_3"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_marginTop="4dp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginTop="2dp"
+                android:padding="2dp"
                 android:scaleType="fitCenter"
                 android:contentDescription="Recent album" />
         </LinearLayout>
