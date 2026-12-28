@@ -560,11 +560,12 @@ object Widgets {
         val side = minOf(src.width, src.height)
         if (side <= 0) return null
         val square = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+        val scaled = Bitmap.createScaledBitmap(square, px, px, true)
         val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val radius = px / 2f - px * 0.03f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        paint.shader = BitmapShader(square, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        paint.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         canvas.drawCircle(px / 2f, px / 2f, radius, paint)
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         ringPaint.style = Paint.Style.STROKE
