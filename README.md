@@ -39,11 +39,12 @@ There are two branches:
 - Gapless playback: an album plays through without gaps, even when its tracks have different
   sample rates.
 - Formats: FLAC, WAV, MP3, AAC, ALAC, OGG, Opus, and DSF (DSD64) decoded by the app itself.
-- Volume keys: single presses always change Android's media volume and show the normal system
-  panel. Choose Off, Double-press or Hold under "Volume buttons" in Settings. Double-press changes
-  track while OldSchool is open; Hold works anywhere (screen on, screen off, other apps) — in Hold
-  mode Android adds a remote volume slider to its panel, in Double-press mode the panel stays the
-  usual single slider. While a USB DAC is connected the keys just change media volume.
+- Volume keys: with no USB DAC, single presses change Android's media volume and show the normal
+  system panel; choose Off, Double-press or Hold under "Volume buttons" in Settings. Double-press
+  changes track while OldSchool is open; Hold works anywhere (screen on, screen off, other apps) —
+  in Hold mode Android adds a remote volume slider to its panel, in Double-press mode the panel
+  stays the usual single slider. With a USB DAC connected the keys move the vertical Gain control
+  on Now Playing (0–100, red at 100) and the Android volume panel stays hidden.
 - Plays in the background: notification and lock screen with cover, "artist · source", controls
   and seek; an optional keep-alive stream holds the audio output open between tracks.
 
@@ -54,10 +55,11 @@ There are two branches:
 - AutoEQ: search the AutoEQ headphone database without leaving the app, download a correction
   profile for your headphones and apply it. Saved profiles stay on the phone, ready to switch or
   remove.
-- USB DAC: when one is connected, Now playing shows a Media volume row with a dB readout. It
-  controls Android's media volume for the USB output, so the system panel, hardware keys and the
-  in-app slider stay in sync. Below maximum Android attenuates in the mixer; a direct USB driver
-  with hardware volume is planned.
+- USB DAC: when one is connected, Now playing shows a vertical Gain slider on the right (0–100,
+  red at 100). It is the gain stage for the DAC: the Android media stream is pinned to maximum
+  while the DAC is connected, and the volume keys, the slider and the media session all move the
+  same gain. The phone's previous media volume is restored when the DAC is unplugged. Below 100
+  the signal is attenuated in software; a direct USB driver with hardware volume is planned.
 - ReplayGain: uses track or album tags in FLAC, Ogg Vorbis, Opus, MP3, M4A, WAV and DSF, with
   optional clipping protection. Tracks without tags are left alone.
 - Crossfeed for headphones: three strengths (Low, Medium, High) that blend the channels a little
@@ -66,15 +68,16 @@ There are two branches:
   equalizer and resampled path. Bit depth applies when the next track starts; dither applies
   immediately.
 - Bit-perfect badge: shown when the track reaches the output untouched: original sample rate and
-  channels, no EQ, ReplayGain or resampling, media volume at maximum, and a wired or USB output.
-  Volume below maximum, DSP, resampling, 24/32-bit output or Bluetooth turn it off.
+  channels, no EQ, ReplayGain or resampling, gain at 100 and media volume at maximum, and a wired
+  or USB output. Any attenuation below the maximum, DSP, resampling, 24/32-bit output or Bluetooth
+  turns it off.
 - DSD: DSF (DSD64) files decode in the app, from local files and server streams.
 
 ## Interface
 
 - Now playing: cover, title, artist, format line (size, rate, bit depth, bitrate, container),
-  seek bar, transport, output device, bit-perfect chip and, with a USB DAC, a media volume row.
-  Tap the cover for a spectrum graph in the cover's colours.
+  seek bar, transport, output device, bit-perfect chip and, with a USB DAC, the vertical Gain
+  slider on the right. Tap the cover for a spectrum graph in the cover's colours.
 - Colours follow the cover: the album page and now playing take their palette from the artwork,
   with a neutral scheme for black-and-white covers (toggle in Settings).
 - Widgets: play/pause, now playing, player with cover and turntable. Each resizes from a single

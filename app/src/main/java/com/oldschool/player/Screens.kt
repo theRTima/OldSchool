@@ -17,6 +17,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -77,6 +79,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -98,9 +101,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.oldschool.engine.Covers
@@ -958,7 +965,7 @@ fun SettingsScreen(onOpenDsp: () -> Unit = {}) {
                 PlayerService.instance?.refreshVolumeControl()
             }
             Text(
-                "Double-press works while OldSchool is open. Hold works anywhere (with a USB DAC connected the keys change media volume instead); in Hold mode Android shows an extra remote volume slider in the volume panel.",
+                "Double-press works while OldSchool is open. Hold works anywhere (in Hold mode Android shows an extra remote volume slider in the volume panel). With a USB DAC connected the keys move the vertical Gain control on Now Playing and the Android volume panel stays hidden.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 2.dp, end = 14.dp, bottom = 6.dp)
@@ -1892,38 +1899,6 @@ fun NowPlayingScreen() {
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
-        if (Dac.present) {
-            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painterResource(R.drawable.ic_volume),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Media volume",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        mediaVolumeDbLabel(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                val vMin = PlayerState.volumeMin
-                val vMax = PlayerState.volumeMax.coerceAtLeast(vMin + 1)
-                SmoothSlider(
-                    value = PlayerState.volumeIndex.toFloat().coerceIn(vMin.toFloat(), vMax.toFloat()),
-                    onValueChange = { PlayerService.setVolume(it.roundToInt()) },
-                    valueRange = vMin.toFloat()..vMax.toFloat(),
-                    steps = (vMax - vMin - 1).coerceAtLeast(0)
-                )
-            }
-        }
         Spacer(Modifier.height(10.dp))
         val dur = PlayerState.duration.coerceAtLeast(1)
         SmoothSlider(
@@ -1968,6 +1943,9 @@ fun NowPlayingScreen() {
             }
         }
         Spacer(Modifier.height(6.dp))
+    }
+    if (Dac.present) {
+        GainSlider(Modifier.align(Alignment.CenterEnd).padding(end = 2.dp))
     }
     }
     }
@@ -2061,11 +2039,72 @@ fun trackInfo(t: AudioFile): String {
     return parts.joinToString("  ·  ")
 }
 
-private fun mediaVolumeDbLabel(): String {
-    if (PlayerState.volumeIndex <= PlayerState.volumeMin) return "Muted"
-    val db = PlayerState.volumeDb
-    if (!db.isFinite() || db >= -0.05f) return "0 dB"
-    return "%.1f dB".format(db)
+@Composable
+private fun GainSlider(modifier: Modifier = Modifier) {
+    val gain = PlayerState.gain.coerceIn(0, 100)
+    val primary = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val red = Color(0xFFE53935)
+    val frac = gain / 100f
+    var heightPx by remember { mutableStateOf(1) }
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f))
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            "Gain",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "$gain",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = if (gain >= 100) red else MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .width(36.dp)
+                .height(230.dp)
+                .onSizeChanged { heightPx = it.height.coerceAtLeast(1) }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { change, _ ->
+                        change.consume()
+                        setGainFromY(change.position.y, heightPx)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures { pos -> setGainFromY(pos.y, heightPx) }
+                }
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val trackW = 10.dp.toPx()
+                val x = (w - trackW) / 2f
+                val radius = CornerRadius(trackW / 2f, trackW / 2f)
+                drawRoundRect(trackColor, topLeft = Offset(x, 0f), size = Size(trackW, h), cornerRadius = radius)
+                val fillH = h * frac
+                if (fillH > 0f) {
+                    val fillColor = lerp(primary, red, frac)
+                    drawRoundRect(fillColor, topLeft = Offset(x, h - fillH), size = Size(trackW, fillH), cornerRadius = radius)
+                }
+                val knobY = (h - fillH).coerceIn(0f, h)
+                val knobColor = if (gain >= 100) red else Color.White
+                drawCircle(knobColor, radius = 9.dp.toPx(), center = Offset(w / 2f, knobY))
+            }
+        }
+    }
+}
+
+private fun setGainFromY(y: Float, heightPx: Int) {
+    val frac = 1f - (y / heightPx.toFloat()).coerceIn(0f, 1f)
+    PlayerService.setGain((frac * 100f).roundToInt())
 }
 
 @Composable

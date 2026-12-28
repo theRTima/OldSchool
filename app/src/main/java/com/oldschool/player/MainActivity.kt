@@ -126,6 +126,12 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (isVolume && Dac.present) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                PlayerService.adjustGain(if (code == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
+            }
+            return true
+        }
         if (!isVolume || !gestureActive()) {
             if (isVolume && dpPressed) {
                 flushPendingStep()
