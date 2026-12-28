@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="left">
-  <img src="assets/logo.svg" alt="OldSchool logo" width="64" align="left" />
+  <img src="assets/logo.svg" alt="OldSchool logo" width="56" height="56" align="middle" />
   OldSchool
 </h1>
 
